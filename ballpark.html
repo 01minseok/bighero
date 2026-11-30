@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BIGHERO - 홈구장 분석</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8faf9; color: #1f2937; }
+  </style>
+  <!-- 원본 UI: 이창화(홈 구장 승률 외부 데이터 연동 모드) / 데이터: 팀 DB games·stadiums 표 (kbo_database.js) -->
+  <script src="kbo_database.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a>
+      <nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="hover:text-emerald-700">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a><a href="team.html" class="text-emerald-700 font-bold">구단 분석</a>
+        <a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 flex-1 w-full space-y-8 text-slate-800">
+    <div class="flex items-center gap-2 text-xs text-gray-400"><a id="back-team" href="team.html" class="border border-gray-300 rounded px-3 py-1.5 font-semibold text-gray-600 bg-white hover:border-emerald-600 hover:text-emerald-700">← 구단 분석으로</a><span>구단 분석 › 10개 구장 전체 비교</span></div>
+
+    <!-- 상단 헤더 -->
+    <div class="flex flex-wrap justify-between items-end gap-3 border-b border-slate-200 pb-4">
+      <div>
+        <span class="text-xs font-bold tracking-widest text-emerald-600 uppercase">BALLPARK &amp; PERFORMANCE</span>
+        <h1 class="text-3xl font-extrabold text-slate-900 mt-1">홈구장은 승률과 어떻게 연결될까?</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-slate-400 mr-1">팀 DB 경기 결과 · 구장 규격</span>
+        <div id="season-buttons" class="flex gap-1"></div>
+      </div>
+    </div>
+
+    <!-- 팀 선택 -->
+    <section class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3 overflow-x-auto">
+      <span class="text-xs font-bold text-slate-400 whitespace-nowrap pl-2">팀 선택:</span>
+      <div id="team-buttons-container" class="flex items-center gap-2"></div>
+    </section>
+
+    <!-- 상세 카드 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 구장 다이어그램 -->
+      <div class="lg:col-span-4 bg-[#0F382B] text-white p-6 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden">
+        <div>
+          <div id="stadium-name" class="text-xs text-emerald-400 font-semibold tracking-wide">- / -</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">구장 규격 · 형태 차이는 3배로 강조해 표시</div>
+        </div>
+        <div class="my-4 flex justify-center items-center relative w-full h-56">
+          <svg viewBox="0 0 400 350" class="w-full h-full drop-shadow-md">
+            <path id="svg-field-path" d="M 200,320 L 50,140 A 210,210 0 0,1 350,140 Z" fill="#144636" stroke="#1E5C47" stroke-width="2"/>
+            <path id="svg-fence-path" d="M 50,140 A 210,210 0 0,1 350,140" fill="none" stroke="#A3B899" stroke-width="3" stroke-linecap="round"/>
+            <line id="svg-center-line" x1="200" y1="320" x2="200" y2="105" stroke="#A3B899" stroke-dasharray="4,4" stroke-width="1.5"/>
+            <polygon points="200,240 265,175 200,110 135,175" fill="#144636" stroke="#C2A379" stroke-width="6" stroke-linejoin="round"/>
+            <polygon points="200,225 250,175 200,125 150,175" fill="#C2A379" opacity="0.85"/>
+            <polygon points="200,325 195,318 205,318" fill="#FFFFFF"/>
+            <text id="svg-center-dist" x="200" y="80" fill="#FFFFFF" font-size="15" font-weight="bold" text-anchor="middle">중앙 --m</text>
+            <text id="svg-left-dist" x="35" y="130" fill="#FFFFFF" font-size="14" font-weight="bold" text-anchor="end">좌 --m</text>
+            <text id="svg-right-dist" x="365" y="130" fill="#FFFFFF" font-size="14" font-weight="bold" text-anchor="start">우 --m</text>
+            <text x="200" y="342" fill="#FFFFFF" font-size="12" font-weight="600" letter-spacing="1" text-anchor="middle">HOME</text>
+          </svg>
+        </div>
+        <div class="text-[11px] text-slate-300 flex justify-between border-t border-slate-700/60 pt-3">
+          <span>구장 형태</span>
+          <span id="stadium-type" class="text-white font-medium">-</span>
+        </div>
+        <div class="text-[11px] text-slate-300 flex justify-between pt-2">
+          <span>득점 파크팩터 <span class="text-slate-500">(1.00 = 리그 평균)</span></span>
+          <span id="stadium-pf" class="text-white font-bold">-</span>
+        </div>
+        <div id="stadium-pf-detail" class="text-[10px] text-slate-400 text-right mt-0.5">-</div>
+      </div>
+
+      <!-- 승률 카드 -->
+      <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div id="card-home-label" class="text-xs font-semibold text-slate-500">홈 / -</div>
+            <div id="card-home-winrate" class="text-4xl font-extrabold text-slate-900 mt-2">-.---</div>
+          </div>
+          <div class="space-y-3 my-4">
+            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div id="card-home-bar" class="bg-emerald-600 h-full rounded-full" style="width:0%"></div></div>
+            <div>
+              <div id="card-home-record" class="text-lg font-bold text-slate-800">-승 -패 -무</div>
+              <div id="card-home-games" class="text-xs text-slate-400 mt-0.5">-</div>
+            </div>
+          </div>
+          <div id="card-home-diff" class="text-xs font-medium pt-2 border-t border-slate-100">-</div>
+        </div>
+
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-semibold text-slate-500">원정 / 상대 홈구장</div>
+            <div id="card-away-winrate" class="text-4xl font-extrabold text-slate-900 mt-2">-.---</div>
+          </div>
+          <div class="space-y-3 my-4">
+            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div id="card-away-bar" class="bg-slate-400 h-full rounded-full" style="width:0%"></div></div>
+            <div>
+              <div id="card-away-record" class="text-lg font-bold text-slate-800">-승 -패 -무</div>
+              <div id="card-away-games" class="text-xs text-slate-400 mt-0.5">-</div>
+            </div>
+          </div>
+          <div id="card-away-diff" class="text-xs font-medium pt-2 border-t border-slate-100">-</div>
+        </div>
+
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-semibold text-slate-500">홈 - 원정 승률 차이</div>
+            <div id="card-diff-pct" class="text-3xl font-extrabold text-emerald-600 mt-2">-.-%p</div>
+          </div>
+          <p id="card-insight-text" class="text-xs text-slate-600 leading-relaxed my-4">-</p>
+          <div id="card-total-text" class="text-[10px] text-slate-400 pt-2 border-t border-slate-100">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 비교 표 -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-6 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center">
+        <h2 class="text-xl font-bold text-slate-900">구장 크기와 팀 성적, 함께 비교하기</h2>
+        <span id="table-caption" class="text-xs text-slate-400">-</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-xs font-semibold text-slate-400 bg-slate-50/50">
+              <th class="py-3 px-6">팀 / 홈구장</th>
+              <th class="py-3 px-4">거리 (m) · 좌 / 중 / 우</th>
+              <th class="py-3 px-4">크기 · 형태 특성</th>
+              <th class="py-3 px-4 text-right">득점 PF</th>
+              <th class="py-3 px-4 text-right">홈 전적 / 승률</th>
+              <th class="py-3 px-4 text-right">원정 전적 / 승률</th>
+              <th class="py-3 px-4 text-right">홈 - 원정</th>
+              <th class="py-3 px-6 text-right">전체 전적 / 승률</th>
+            </tr>
+          </thead>
+          <tbody id="team-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 관찰 3개 (데이터로 자동 작성) -->
+    <section id="observations" class="grid grid-cols-1 md:grid-cols-3 gap-6"></section>
+
+    <footer class="bg-slate-100 p-4 rounded-lg text-[11px] text-slate-500 space-y-1">
+      <div class="font-semibold text-slate-700">해석 주의 · 상관관계와 인과관계는 다릅니다</div>
+      <p>KBO 10개 구단의 시즌별 단순 비교입니다. 승률은 무승부를 뺀 승 ÷ (승 + 패)이며, 홈 성적은 주 홈구장 경기만 셉니다(청주·울산·포항 등 제2구장 경기는 제외, 원정·전체 성적에는 포함). 팀 전력, 상대·일정, 투수진, 날씨를 통제하지 않았으므로 구장 크기가 승리를 '유발한다'고 말할 수 없습니다. 득점 파크팩터 = (홈경기 양 팀 경기당 득점) ÷ (원정경기 양 팀 경기당 득점)으로, 1보다 크면 점수가 잘 나는 구장입니다. 한 시즌 값은 흔들림이 있어(시즌 간 상관 0.58) 여러 시즌을 함께 보는 것이 좋습니다. 펜스 높이는 팀 DB에 값이 없어 표시하지 않았습니다.</p>
+    </footer>
+  </main>
+
+  <script>
+    const RAW = KBO_DATABASE;
+    const SEASONS = [...new Set(RAW.games.map(g => String(g.시즌)))].sort();
+    const TEAM_ORDER = ['KIA', '삼성', 'LG', '두산', 'KT', 'SSG', '롯데', '한화', 'NC', '키움'];
+    const VENUE_ALIAS = { '한밭': '대전' };   // 2024 경기 결과에는 대전 구장이 '한밭'으로 기록됨
+    let currentSeason = SEASONS[SEASONS.length - 1];
+    let currentTeamId = null;
+    let teamsData = [];
+
+    const pfLabel = v => v >= 1.05 ? '타자 친화' : v <= 0.95 ? '투수 친화' : '중립';
+    const fmtRate = r => r === null ? '-' : r.toFixed(3).replace(/^0/, '');
+    const pct = d => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(1)}%p`;
+    const rec = r => `${r.w}승 ${r.l}패${r.d ? ` ${r.d}무` : ''}`;
+    const recShort = r => `${r.w}-${r.l}-${r.d}`;
+    const rate = r => (r.w + r.l) ? r.w / (r.w + r.l) : null;
+
+    function fullName(season, team) {
+      const s = kboCompleteDatabase[season] || {};
+      return (s[team] && s[team].fullName) || team;
+    }
+
+    function buildSeason(season) {
+      const games = RAW.games.filter(g => String(g.시즌) === season);
+      const parks = RAW.stadiums.filter(s => String(s.시즌) === season);
+      const parkOf = team => parks.find(p => String(p.홈팀).split('/').includes(team));
+      const rows = TEAM_ORDER.map(team => {
+        const park = parkOf(team);
+        const mainVenue = park ? park.경기결과구장명 : null;
+        const home = { w: 0, l: 0, d: 0 }, away = { w: 0, l: 0, d: 0 }, total = { w: 0, l: 0, d: 0 };
+        let otherHome = 0;
+        const runs = { home: 0, homeG: 0, away: 0, awayG: 0 };   // 양 팀 득점 합
+        games.forEach(g => {
+          if (g.홈팀 !== team && g.원정팀 !== team) return;
+          const tot = (g.홈득점 || 0) + (g.원정득점 || 0);
+          const draw = g.무승부여부 !== 'N';
+          const res = draw ? 'd' : (g.승리팀 === team ? 'w' : 'l');
+          total[res]++;
+          if (g.원정팀 === team) { away[res]++; runs.away += tot; runs.awayG++; return; }
+          const venue = VENUE_ALIAS[g.구장] || g.구장;
+          if (venue === mainVenue) { home[res]++; runs.home += tot; runs.homeG++; } else otherHome++;
+        });
+        return {
+          id: team, name: fullName(season, team), short: team,
+          stadium: park ? park.구장명 : '-', note: park && park.비고 ? park.비고 : '',
+          leftDist: park ? park['좌측거리(m)'] : null, centerDist: park ? park['중앙거리(m)'] : null, rightDist: park ? park['우측거리(m)'] : null,
+          dome: park && park.돔여부 === 'Y',
+          home, away, total, otherHome,
+          homeRPG: runs.home / runs.homeG, awayRPG: runs.away / runs.awayG,
+          runPF: (runs.home / runs.homeG) / (runs.away / runs.awayG),
+          homeRate: rate(home), awayRate: rate(away), totalRate: rate(total)
+        };
+      });
+      rows.forEach(r => { r.diff = r.homeRate - r.awayRate; });
+      // 형태 특성 (리그 내 상대 비교로 자동 작성)
+      const centers = rows.map(r => r.centerDist).filter(v => v != null);
+      const maxC = Math.max(...centers), minC = Math.min(...centers);
+      const sides = rows.map(r => (r.leftDist + r.rightDist) / 2);
+      const maxS = Math.max(...sides), minS = Math.min(...sides);
+      rows.forEach(r => {
+        const f = [];
+        if (r.dome) f.push('돔구장');
+        if (r.centerDist === maxC) f.push('중앙 가장 김');
+        if (r.centerDist === minC) f.push('중앙 가장 짧음');
+        const side = (r.leftDist + r.rightDist) / 2;
+        if (side === maxS) f.push('좌우 가장 김');
+        if (side === minS) f.push('좌우 가장 짧음');
+        if (r.leftDist !== r.rightDist) f.push(`${r.leftDist > r.rightDist ? '우측' : '좌측'}이 ${Math.abs(r.leftDist - r.rightDist)}m 짧은 비대칭`);
+        else if (!f.length) f.push('좌우 대칭 · 리그 평균 규모');
+        if (['LG', '두산'].includes(r.id)) f.push('LG·두산 공용');
+        r.feature = f.join(' · ');
+      });
+      // 순위
+      const byDiff = [...rows].sort((a, b) => b.diff - a.diff);
+      rows.forEach(r => { r.diffRank = byDiff.indexOf(r) + 1; });
+      return rows;
+    }
+
+    function leagueHomeRate(season) {
+      let w = 0, l = 0;
+      RAW.games.filter(g => String(g.시즌) === season && g.무승부여부 === 'N').forEach(g => { if (g.승리팀 === g.홈팀) w++; else l++; });
+      return w / (w + l);
+    }
+    function corr(xs, ys) {
+      const n = xs.length, mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
+      let sxy = 0, sxx = 0, syy = 0;
+      for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+      return sxy / Math.sqrt(sxx * syy);
+    }
+
+    function drawPark(team) {
+      // 기준 100m(좌우)·122m(중앙). 실제 규격 차이가 몇 m뿐이라 차이를 3배로 강조
+      const k = 3;
+      const ls = 1 + k * (team.leftDist - 100) / 100, rs = 1 + k * (team.rightDist - 100) / 100, cs = 1 + k * (team.centerDist - 122) / 122;
+      const leftX = 200 - 150 * ls, leftY = 320 - 180 * ls, rightX = 200 + 150 * rs, rightY = 320 - 180 * rs;
+      const arc = 210 * cs;
+      document.getElementById('svg-field-path').setAttribute('d', `M 200,320 L ${leftX},${leftY} A ${arc},${arc} 0 0,1 ${rightX},${rightY} Z`);
+      document.getElementById('svg-fence-path').setAttribute('d', `M ${leftX},${leftY} A ${arc},${arc} 0 0,1 ${rightX},${rightY}`);
+      const l = document.getElementById('svg-left-dist'), r = document.getElementById('svg-right-dist');
+      l.textContent = `좌 ${team.leftDist}m`; l.setAttribute('x', leftX - 15); l.setAttribute('y', leftY + 5);
+      r.textContent = `우 ${team.rightDist}m`; r.setAttribute('x', rightX + 15); r.setAttribute('y', rightY + 5);
+      document.getElementById('svg-center-dist').textContent = `중앙 ${team.centerDist}m`;
+    }
+
+    function updateUI(teamId) {
+      const team = teamsData.find(t => t.id === teamId);
+      if (!team) return;
+      currentTeamId = teamId;
+      document.getElementById('stadium-name').innerText = `${team.name} / ${team.stadium}${team.note ? ` (${team.note})` : ''}`;
+      document.getElementById('stadium-type').innerText = team.dome ? '돔 (실내)' : '개방형 (실외)';
+      drawPark(team);
+      document.getElementById('stadium-pf').innerText = `${team.runPF.toFixed(2)} · ${pfLabel(team.runPF)}`;
+      document.getElementById('stadium-pf-detail').innerText = `경기당 양 팀 득점: 홈 ${team.homeRPG.toFixed(1)}점 · 원정 ${team.awayRPG.toFixed(1)}점`;
+
+      document.getElementById('card-home-label').innerText = `홈 / ${team.stadium}`;
+      document.getElementById('card-home-winrate').innerText = fmtRate(team.homeRate);
+      document.getElementById('card-home-bar').style.width = `${team.homeRate * 100}%`;
+      document.getElementById('card-home-record').innerText = rec(team.home);
+      document.getElementById('card-home-games').innerText = `주 홈구장 ${team.home.w + team.home.l + team.home.d}경기${team.otherHome ? ` · 제2구장 ${team.otherHome}경기 제외` : ''}`;
+      const hd = team.homeRate - team.totalRate;
+      const hEl = document.getElementById('card-home-diff');
+      hEl.innerText = `전체 승률보다 ${pct(hd)}`; hEl.className = `text-xs font-medium pt-2 border-t border-slate-100 ${hd >= 0 ? 'text-emerald-600' : 'text-rose-500'}`;
+
+      document.getElementById('card-away-winrate').innerText = fmtRate(team.awayRate);
+      document.getElementById('card-away-bar').style.width = `${team.awayRate * 100}%`;
+      document.getElementById('card-away-record').innerText = rec(team.away);
+      document.getElementById('card-away-games').innerText = `원정 ${team.away.w + team.away.l + team.away.d}경기`;
+      const ad = team.awayRate - team.totalRate;
+      const aEl = document.getElementById('card-away-diff');
+      aEl.innerText = `전체 승률보다 ${pct(ad)}`; aEl.className = `text-xs font-medium pt-2 border-t border-slate-100 ${ad >= 0 ? 'text-emerald-600' : 'text-rose-500'}`;
+
+      const dEl = document.getElementById('card-diff-pct');
+      dEl.innerText = pct(team.diff); dEl.className = `text-3xl font-extrabold mt-2 ${team.diff >= 0 ? 'text-emerald-600' : 'text-rose-500'}`;
+      const winGap = team.home.w - team.away.w;
+      document.getElementById('card-insight-text').innerText =
+        `${currentSeason} 시즌 홈에서 원정보다 ${Math.abs(winGap)}승 ${winGap >= 0 ? '더' : '덜'} 거뒀고, 홈 강세는 10개 구단 중 ${team.diffRank}위입니다.`;
+      document.getElementById('card-total-text').innerText = `시즌 전체 ${recShort(team.total)} · 승률 ${fmtRate(team.totalRate)} · 무승부 제외 계산`;
+
+      renderTeamButtons();
+      renderTable();
+    }
+
+    function renderSeasonButtons() {
+      const c = document.getElementById('season-buttons');
+      c.innerHTML = SEASONS.map(s => `<button onclick="setSeason('${s}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${s === currentSeason ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${s}</button>`).join('');
+    }
+    function renderTeamButtons() {
+      const c = document.getElementById('team-buttons-container');
+      c.innerHTML = '';
+      teamsData.forEach(team => {
+        const b = document.createElement('button');
+        b.className = `px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${team.id === currentTeamId ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+        b.innerText = team.name;
+        b.onclick = () => updateUI(team.id);
+        c.appendChild(b);
+      });
+    }
+    const bar = (v, color) => `<div class="w-16 bg-slate-100 h-1.5 rounded-full overflow-hidden"><div class="${color} h-full rounded-full" style="width:${v * 100}%"></div></div>`;
+    function renderTable() {
+      const tbody = document.getElementById('team-table-body');
+      tbody.innerHTML = '';
+      teamsData.forEach(item => {
+        const cur = item.id === currentTeamId;
+        const tr = document.createElement('tr');
+        tr.className = `transition-colors cursor-pointer ${cur ? 'bg-emerald-50/60' : 'hover:bg-slate-50/80'}`;
+        tr.onclick = () => updateUI(item.id);
+        tr.innerHTML = `
+          <td class="py-4 px-6"><div class="font-bold text-slate-900 flex items-center gap-2">${item.name}${cur ? '<span class="text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded">선택됨</span>' : ''}</div><div class="text-xs text-slate-400 mt-0.5">${item.stadium}</div></td>
+          <td class="py-4 px-4 text-slate-600 text-xs">${item.leftDist} / ${item.centerDist} / ${item.rightDist}</td>
+          <td class="py-4 px-4 text-slate-600 text-xs">${item.feature}</td>
+          <td class="py-4 px-4 text-right"><div class="font-bold ${item.runPF >= 1.05 ? 'text-rose-500' : item.runPF <= 0.95 ? 'text-sky-600' : 'text-slate-700'}">${item.runPF.toFixed(2)}</div><div class="text-[10px] text-slate-400">${pfLabel(item.runPF)}</div></td>
+          <td class="py-4 px-4 text-right"><div class="text-xs text-slate-400">${recShort(item.home)}</div><div class="flex items-center justify-end gap-2 mt-1">${bar(item.homeRate, 'bg-emerald-600')}<span class="font-extrabold text-emerald-600 text-base">${fmtRate(item.homeRate)}</span></div></td>
+          <td class="py-4 px-4 text-right"><div class="text-xs text-slate-400">${recShort(item.away)}</div><div class="flex items-center justify-end gap-2 mt-1">${bar(item.awayRate, 'bg-slate-400')}<span class="font-extrabold text-slate-700 text-base">${fmtRate(item.awayRate)}</span></div></td>
+          <td class="py-4 px-4 text-right font-bold ${item.diff >= 0 ? 'text-emerald-600' : 'text-rose-500'}">${pct(item.diff)}</td>
+          <td class="py-4 px-6 text-right"><div class="text-xs text-slate-400">${recShort(item.total)}</div><div class="flex items-center justify-end gap-2 mt-1">${bar(item.totalRate, 'bg-slate-700')}<span class="font-extrabold text-slate-900 text-base">${fmtRate(item.totalRate)}</span></div></td>`;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('table-caption').innerText = `${currentSeason} 시즌 · 10개 구단 · 막대 0-1 · 행을 누르면 위 카드가 바뀝니다`;
+    }
+
+    function renderObservations() {
+      const box = (tag, title, body) => `<div class="bg-slate-50 p-5 rounded-xl border border-slate-200"><div class="text-xs font-semibold text-emerald-600 mb-1">${tag}</div><div class="font-bold text-slate-900 mb-2">${title}</div><p class="text-xs text-slate-600 leading-relaxed">${body}</p></div>`;
+      const lg = teamsData.find(t => t.id === 'LG'), ds = teamsData.find(t => t.id === '두산');
+      const lh = leagueHomeRate(currentSeason);
+      // 3시즌 × 10개 팀 전체로 중앙 거리와 홈-원정 차이의 상관
+      const all = SEASONS.flatMap(s => buildSeason(s));
+      const r = corr(all.map(t => t.centerDist), all.map(t => t.diff));
+      const rSide = corr(all.map(t => (t.leftDist + t.rightDist) / 2), all.map(t => t.runPF));
+      const rPF = corr(all.map(t => t.runPF), all.map(t => t.diff));
+      const best = [...teamsData].sort((a, b) => b.diff - a.diff)[0];
+      document.getElementById('observations').innerHTML =
+        box('관찰 01 / 같은 구장, 다른 결과', `잠실 홈 이점: LG ${pct(lg.diff)} · 두산 ${pct(ds.diff)}`,
+          `규격이 완전히 같은 잠실(100/125/100m)을 함께 쓰는데도 홈-원정 승률 차이가 ${Math.abs((lg.diff - ds.diff) * 100).toFixed(1)}%p 벌어집니다. 같은 구장이라도 팀에 따라 홈 이점이 다르므로, 구장 규격만으로는 설명하기 어렵습니다.`) +
+        box('관찰 02 / 리그 전체 홈 이점', `${currentSeason} 홈팀 승률 ${fmtRate(lh)}`,
+          `리그 전체로 보면 홈팀이 ${lh >= 0.5 ? '조금 더 많이 이겼습니다' : '오히려 덜 이겼습니다'}(무승부 제외). 홈 강세가 가장 큰 팀은 ${best.name}(${pct(best.diff)})입니다.`) +
+        box('검증 / 구장 크기 → 득점 → 홈 승률', `좌우 거리–득점 PF r = ${rSide.toFixed(2)} · 득점 PF–홈 이점 r = ${rPF.toFixed(2)}`,
+          `${SEASONS[0]}~${SEASONS[SEASONS.length - 1]} ${all.length}개 팀-시즌 기준. 좌우 펜스가 짧은 구장일수록 점수가 ${rSide < -0.3 ? '많이 나지만' : '조금 더 나는 경향이 있지만'}, 점수가 잘 나는 구장이라고 홈팀이 더 이기지는 않았습니다(중앙 거리–홈 이점 r = ${r.toFixed(2)}). 구장은 득점 환경을 바꾸고, 승패는 팀 전력이 가릅니다.`);
+    }
+
+    function setSeason(s) {
+      currentSeason = s;
+      teamsData = buildSeason(s);
+      renderSeasonButtons();
+      renderObservations();
+      updateUI(currentTeamId || teamsData[0].id);
+    }
+    // 구단 분석에서 넘어오면 그 팀·시즌으로 열기 (ballpark.html?team=KIA&season=2026)
+    { const q = new URLSearchParams(location.search), qs = q.get('season'), qt = q.get('team');
+      if (SEASONS.map(String).includes(qs)) currentSeason = SEASONS.find(x => String(x) === qs);
+      if (qt) currentTeamId = qt; }
+    setSeason(currentSeason);
+    if (currentTeamId && !teamsData.some(t => t.id === currentTeamId)) updateUI(teamsData[0].id);
+  </script>
+<script>
+// 구단 분석에서 넘어온 팀·시즌으로 돌아가기
+(function(){const q=new URLSearchParams(location.search);const t=q.get('team'),y=q.get('season');if(t||y)document.getElementById('back-team').href='team.html?'+(t?'team='+encodeURIComponent(t):'')+(t&&y?'&':'')+(y?'season='+y:'');})();
+</script>
+</body>
+</html>

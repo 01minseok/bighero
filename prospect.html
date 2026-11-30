@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>BIGHERO - 유망주 기록실</title>
+<script src="https://cdn.tailwindcss.com"></script><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><style>@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');body{font-family:'Pretendard',sans-serif;background:#f8faf9;color:#1f2937}th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}th[data-sort]:hover{color:#047857}</style><script src="prospect_database.js"></script></head>
+<body class="min-h-screen flex flex-col"><header class="bg-white border-b border-gray-200 sticky top-0 z-50"><div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between"><a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a><nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600"><a href="index.html" class="hover:text-emerald-700">홈</a><a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a><a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a><a href="prospect.html" class="text-emerald-700 font-bold">유망주기록실</a><a href="team.html" class="hover:text-emerald-700">구단 분석</a><a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a></nav></div></header>
+<main class="max-w-7xl mx-auto px-6 py-8 flex-1 w-full space-y-6">
+<div class="flex flex-wrap justify-between items-end gap-4 border-b pb-4">
+ <div><div class="text-[11px] font-bold tracking-widest text-emerald-700">PROSPECT RANKING</div><h1 class="text-2xl font-extrabold mt-1">KBO 유망주 기록실</h1><p id="sub" class="text-sm text-gray-500 mt-2"></p></div>
+ <div class="flex flex-wrap gap-2">
+  <select id="league" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold"><option value="1군">1군</option><option value="2군">2군</option></select>
+  <select id="kind" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold"><option value="타자">타자</option><option value="투수">투수</option><option value="수비">수비</option></select>
+  <select id="team" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold"><option value="ALL">전체 구단</option></select>
+  <select id="age" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold"><option value="99">전체 나이</option><option value="25">25세 이하</option><option value="23">23세 이하</option></select>
+ </div>
+</div>
+<div class="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-sm text-emerald-900"><b>평가 방식</b><div id="formula" class="mt-1"></div><div id="cond" class="text-xs mt-1 text-emerald-800"></div></div>
+<div id="top3" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+<div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm overflow-x-auto">
+ <div class="flex justify-between items-center mb-4"><p id="count" class="text-xs text-gray-500"></p><p class="text-xs text-gray-400">항목명을 누르면 정렬 · 이름을 누르면 선수 상세</p></div>
+ <table class="w-full text-left text-xs min-w-[1050px]"><thead class="text-gray-500 border-b border-gray-100"><tr>
+  <th class="pb-3 pr-3" data-sort="rank">순위</th><th class="pb-3 pr-3" data-sort="name">선수명</th><th class="pb-3 pr-3" data-sort="team">구단</th><th class="pb-3 pr-3 text-right" data-sort="age">나이</th>
+  <th class="pb-3 pr-3 text-right" data-sort="s24" id="h24"></th><th class="pb-3 pr-3 text-right" data-sort="s25" id="h25"></th><th class="pb-3 pr-3 text-right" data-sort="s26" id="h26"></th><th class="pb-3 pr-3 text-right" data-sort="v26" id="hv"></th>
+  <th class="pb-3 pr-3 text-right" data-sort="perf" id="hp"></th><th class="pb-3 pr-3 text-right" data-sort="growth" id="hg"></th><th class="pb-3 pr-3 text-right" data-sort="pen" id="hpen">나이 감점</th><th class="pb-3 pr-3 text-right" data-sort="total">종합점수</th>
+ </tr></thead><tbody id="rows" class="divide-y divide-gray-100"></tbody></table>
+</div></main>
+<script>
+/* 순위와 종합점수는 원본 엑셀 기준. 필터는 표시 범위만 변경한다. */
+const FIRST_TEAM_FORMULA = '종합점수 = 2026 성과 백분위 × 90% + 성장 백분위 × 10%. 세 시즌 충족 시 두 연속 구간에 5%씩, 두 시즌 충족 시 해당 구간에 10%를 반영합니다. 2026년만 충족하면 성과 백분위 100%를 적용합니다.';
+function firstTeamMeta(key, stat, vol, d, minimum, direction) {
+ const data = prospectDatabase[key];
+ const only2026 = data.filter(p => p.growth === null).length;
+ return {stat, vol, d, perf:'2026 성과점수', gr:'성장점수', pen:false,
+   formula:FIRST_TEAM_FORMULA,
+   cond:`대상: 2026년 ${minimum} (${data.length}명, 2026년만 충족 ${only2026}명). 과거 시즌에도 같은 기준을 적용합니다. ${direction}`};
+}
+const META={
+ '1군 타자':firstTeamMeta('1군 타자','wRC+','2026 타석',0,'100타석 이상','wRC+가 높을수록 좋은 성과입니다.'),
+ '1군 투수':firstTeamMeta('1군 투수','WHIP','2026 이닝',2,'20이닝 이상','WHIP가 낮을수록 좋은 성과입니다.'),
+ '1군 수비':firstTeamMeta('1군 수비','수비지수','2026 이닝',2,'포지션별 300이닝 이상','시즌별로 가장 많이 뛴 포지션의 수비지수를 사용합니다.'),
+ '2군 타자':{stat:'OPS',vol:'2026 타석',d:3,perf:'OPS×100',gr:'성장 보너스',pen:true,
+   formula:'종합점수 = 2026 OPS × 100 + 성장 보너스(OPS가 오른 구간마다 5점, 최대 10점) − 나이 감점((시즌 나이 − 19) × 0.9, 최대 15점)',
+   cond:'대상: 2026 퓨처스 100타석 이상 (191명). 성장 보너스는 두 시즌 모두 100타석 이상인 구간만.'},
+ '2군 투수':{stat:'WHIP',vol:'2026 이닝',d:2,perf:'WHIP 점수',gr:'개선 보너스',pen:true,
+   formula:'종합점수 = (2.000 − 2026 WHIP) × 100 + 개선 보너스(WHIP가 낮아진 구간마다 5점, 최대 10점) − 나이 감점((시즌 나이 − 19) × 0.9, 최대 15점)',
+   cond:'대상: 2026 퓨처스 20이닝 이상 (212명). 개선 보너스는 두 시즌 모두 20이닝 이상인 구간만.'}
+};
+let sortKey='rank',sortDir=1,lastKey='';
+const $=id=>document.getElementById(id);
+const fmt=(v,d)=>v===null||v===undefined?'—':Number(v).toFixed(d);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function link(p,league,kind){
+ return `details.html?name=${encodeURIComponent(p.name)}&season=2026&id=${p.id}&type=${kind==='투수'?'pitcher':'hitter'}&league=${league==='2군'?'futures':'first'}&team=${encodeURIComponent(p.team)}`;
+}
+function render(){
+ const league=$('league').value,kindSelect=$('kind');
+ const defenseOption=kindSelect.querySelector('option[value="수비"]');
+ defenseOption.disabled=defenseOption.hidden=league==='2군';
+ if(defenseOption.disabled&&kindSelect.value==='수비')kindSelect.value='타자';
+ const kind=kindSelect.value,key=league+' '+kind,M=META[key];
+ if(key!==lastKey){ $('age').value='99'; lastKey=key; }
+ $('sub').textContent=`${key} 유망주 순위 · 기준 지표 ${M.stat}`;
+ $('formula').textContent=M.formula; $('cond').textContent=M.cond;
+ ['24','25','26'].forEach(y=>$('h'+y).textContent='20'+y+' '+M.stat);
+ $('hv').textContent=M.vol;$('hp').textContent=M.perf;$('hg').textContent=M.gr;
+ $('hpen').style.display=M.pen?'':'none';
+ let data=[...(prospectDatabase[key]||[])];
+ const teamSel=$('team'),old=teamSel.value,teams=[...new Set(data.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'ko'));
+ teamSel.innerHTML='<option value="ALL">전체 구단</option>'+teams.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+ teamSel.value=teams.includes(old)?old:'ALL';
+ const total=data.length,maxAge=Number($('age').value);
+ if(teamSel.value!=='ALL')data=data.filter(x=>x.team===teamSel.value);
+ data=data.filter(x=>x.age===null||x.age<=maxAge);
+ // 상위 3명 카드 (현재 필터 기준, 종합점수 순)
+ const top=[...data].sort((a,b)=>b.total-a.total).slice(0,3);
+ $('top3').innerHTML=top.map((p,i)=>`<a href="${link(p,league,kind)}" class="block bg-white rounded-xl border ${i?'border-gray-200':'border-emerald-300 ring-1 ring-emerald-200'} p-5 shadow-sm hover:border-emerald-500 transition">
+   <div class="flex justify-between items-center"><span class="text-[11px] font-bold ${i?'text-gray-400':'text-emerald-700'}">${i+1}위 · 전체 ${p.rank}위</span><span class="text-[11px] text-gray-400">${esc(p.team)} · ${p.age===null?'나이 미상':p.age+'세'}</span></div>
+   <div class="text-xl font-black text-gray-900 mt-2">${esc(p.name)}</div>
+   <div class="flex items-end justify-between mt-3"><div><div class="text-[10px] text-gray-400">2026 ${M.stat}</div><div class="text-lg font-extrabold text-gray-800">${fmt(p.s26,M.d)}</div></div>
+   <div class="text-right"><div class="text-[10px] text-gray-400">종합점수</div><div class="text-2xl font-black text-emerald-700">${fmt(p.total,league==='1군'?2:1)}</div></div></div></a>`).join('')
+   ||'<div class="md:col-span-3 text-sm text-gray-400 bg-white rounded-xl border border-gray-200 p-5">조건에 맞는 선수가 없습니다.</div>';
+ data.sort((a,b)=>{const av=a[sortKey],bv=b[sortKey];
+   if(av===null||av===undefined)return 1;if(bv===null||bv===undefined)return -1;
+   if(typeof av==='number'&&typeof bv==='number')return (av-bv)*sortDir;
+   return String(av).localeCompare(String(bv),'ko')*sortDir;});
+ $('count').textContent=`${key} ${total}명 중 ${data.length}명 표시`+(maxAge<99?` (${maxAge}세 이하)`:'');
+ $('rows').innerHTML=data.map(p=>`<tr class="hover:bg-gray-50">
+   <td class="py-3 pr-3 font-bold text-emerald-700">${p.rank}</td>
+   <td class="py-3 pr-3 font-bold"><a href="${link(p,league,kind)}" class="hover:text-emerald-700 hover:underline">${esc(p.name)}</a>${p.note?` <span class="text-[10px] bg-emerald-50 text-emerald-700 rounded px-1.5 py-0.5 ml-1">${esc(p.note)}</span>`:''}</td>
+   <td class="py-3 pr-3 text-gray-500">${esc(p.team)}</td><td class="py-3 pr-3 text-right">${p.age??'—'}</td>
+   <td class="py-3 pr-3 text-right">${fmt(p.s24,M.d)}</td><td class="py-3 pr-3 text-right">${fmt(p.s25,M.d)}</td><td class="py-3 pr-3 text-right font-semibold">${fmt(p.s26,M.d)}</td>
+   <td class="py-3 pr-3 text-right text-gray-500">${fmt(p.v26,M.vol==='2026 이닝'?1:0)}</td>
+   <td class="py-3 pr-3 text-right">${fmt(p.perf,1)}</td><td class="py-3 pr-3 text-right">${fmt(p.growth,1)}</td>
+   ${M.pen?`<td class="py-3 pr-3 text-right text-red-600">${p.pen?'−'+fmt(p.pen,1):'0.0'}</td>`:''}
+   <td class="py-3 pr-3 text-right font-black text-emerald-700">${fmt(p.total,league==='1군'?2:1)}</td></tr>`).join('');
+ document.querySelectorAll('th[data-sort]').forEach(th=>{
+   th.classList.remove('text-emerald-700','font-bold');
+   const base=th.textContent.replace(/ [▲▼]$/,'');th.textContent=base+(th.dataset.sort===sortKey?(sortDir===1?' ▲':' ▼'):'');
+   if(th.dataset.sort===sortKey)th.classList.add('text-emerald-700','font-bold');
+ });
+}
+document.querySelectorAll('th[data-sort]').forEach(th=>th.addEventListener('click',()=>{
+ const k=th.dataset.sort;if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=['rank','name','team','age'].includes(k)?1:-1;}render();}));
+['league','kind'].forEach(id=>$(id).addEventListener('change',()=>{sortKey='rank';sortDir=1;render();}));
+['team','age'].forEach(id=>$(id).addEventListener('change',render));
+render();
+</script></body></html>

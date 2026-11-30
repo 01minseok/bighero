@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIGHERO - 팀대결</title><script src="https://cdn.tailwindcss.com"></script><script src="kbo_database.js"></script><script src="six_axis.js"></script>
+<style>
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+*{box-sizing:border-box}body{font-family:Pretendard,sans-serif;background:#f8faf9;color:#1f2937}
+.field{position:relative;background:linear-gradient(180deg,#20372b,#17291f);border-radius:20px;min-height:640px;overflow:hidden;padding:22px;color:white}
+.diamond{position:absolute;left:50%;top:54%;width:min(66%,470px);aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);border:2px solid #d4c6a2;background:#3e6048}
+.diamond:after{content:"";position:absolute;inset:19%;background:#a78d5d;border:2px solid #d9c59a}
+.pos{position:absolute;z-index:2;transform:translate(-50%,-50%);min-width:108px;width:22%;max-width:155px;min-height:76px;border-radius:12px;background:#f4f4f2;color:#1f2937;border:2px solid #d1d5db;padding:8px 5px;text-align:center;cursor:pointer;box-shadow:0 4px 10px #0004}
+.pos:hover{border-color:#6ee7b7;background:#ecfdf5}.pos.filled{border-color:#6ee7b7;background:#d9fbe8}.pos .abbr{font-size:11px;font-weight:800;background:#285b46;color:white;border-radius:4px;padding:1px 5px}.pos .pname{font-size:15px;font-weight:800;margin-top:5px}.pos .stat{font-size:11px;color:#64748b;margin-top:2px}
+.pos-cf{left:50%;top:18%}.pos-lf{left:18%;top:34%}.pos-rf{left:82%;top:34%}.pos-ss{left:36%;top:55%}.pos-2b{left:64%;top:55%}.pos-3b{left:24%;top:82%}.pos-1b{left:76%;top:82%}.pos-p{left:50%;top:69%}.pos-c{left:50%;top:90%}.pos-dh{left:86%;top:13%}
+@media(max-width:640px){.field{min-height:510px;padding:14px}.pos{min-width:0;width:26%;min-height:68px;padding:5px 2px}.pos .pname{font-size:12px}.pos .stat{font-size:9px}.diamond{width:75%}}
+</style></head>
+<body class="min-h-screen">
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a>
+      <nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="hover:text-emerald-700">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a><a href="team.html" class="hover:text-emerald-700">구단 분석</a>
+        <a href="team_battle.html" class="text-emerald-700 font-bold">팀 대결</a>
+      </nav>
+    </div>
+  </header>
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 pb-16">
+<div class="mb-6"><div class="text-xs font-bold tracking-widest text-emerald-700 mb-2">TEAM VS TEAM</div><h1 class="text-3xl font-extrabold">팀 대결 계산</h1><p class="text-sm text-gray-500 mt-2">구단과 시즌을 선택한 뒤, 야구장 배치도의 포지션을 눌러 해당 팀의 선수를 선택하세요.</p></div>
+<div class="bg-white border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap items-center gap-4">
+<label class="text-sm font-bold">시즌 <select id="season" class="ml-2 border rounded-lg px-3 py-2"></select></label>
+<label class="text-sm font-bold">우리 팀 <select id="team-a" class="ml-2 border rounded-lg px-3 py-2"></select></label>
+<label class="text-sm font-bold">상대 팀 <select id="team-b" class="ml-2 border rounded-lg px-3 py-2"></select></label>
+</div>
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+<section class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm"><div class="bg-emerald-800 text-white px-5 py-4"><div class="text-xs text-emerald-100">TEAM A</div><h2 id="title-a" class="text-xl font-bold">우리 팀</h2></div><div class="p-3 sm:p-5"><div id="field-a" class="field"><div class="relative z-10 text-sm font-bold bg-black/25 inline-block px-3 py-2 rounded-lg">우리 팀 라인업 · 포지션을 선택하세요</div><div class="diamond"></div><div id="positions-a"></div></div><div class="mt-4 flex flex-wrap justify-between items-center gap-3 text-sm"><span>공격 <b id="offense-a">-</b> · 수비 <b id="defense-a">-</b> · 투수 <b id="pitch-a">-</b> <span class="text-xs text-gray-400">(점)</span></span><button type="button" id="auto-a" class="border border-emerald-700 text-emerald-800 text-xs font-bold rounded-lg px-3 py-1.5 hover:bg-emerald-50">주전으로 채우기</button></div></div></section>
+<section class="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm"><div class="bg-slate-800 text-white px-5 py-4"><div class="text-xs text-slate-300">TEAM B</div><h2 id="title-b" class="text-xl font-bold">상대 팀</h2></div><div class="p-3 sm:p-5"><div id="field-b" class="field"><div class="relative z-10 text-sm font-bold bg-black/25 inline-block px-3 py-2 rounded-lg">상대 팀 라인업 · 포지션을 선택하세요</div><div class="diamond"></div><div id="positions-b"></div></div><div class="mt-4 flex flex-wrap justify-between items-center gap-3 text-sm"><span>공격 <b id="offense-b">-</b> · 수비 <b id="defense-b">-</b> · 투수 <b id="pitch-b">-</b> <span class="text-xs text-gray-400">(점)</span></span><button type="button" id="auto-b" class="border border-emerald-700 text-emerald-800 text-xs font-bold rounded-lg px-3 py-1.5 hover:bg-emerald-50">주전으로 채우기</button></div></div></section>
+</div>
+<section class="mt-6 bg-white rounded-xl border border-gray-200 p-5 shadow-sm"><div class="flex flex-wrap justify-between items-center gap-3"><div><h2 class="font-extrabold text-lg">최종 대결 결과</h2><p class="text-xs text-gray-500 mt-1">공격(wRC+)·수비(수비지수)·투수(FIP)를 같은 시즌 백분위(0~100점)로 바꿔 비교합니다.</p></div><button id="calculate" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold rounded-lg px-6 py-3">팀 대결 계산</button></div><div id="result" class="mt-5 rounded-lg bg-gray-50 p-6 text-center text-sm text-gray-500">양 팀의 10자리(투수 + 야수 8명 + 지명타자)를 고른 뒤 계산하세요. 각 팀의 "주전으로 채우기"를 누르면 출장이 가장 많은 선수로 한 번에 채워집니다.</div></section>
+</main>
+<div id="chooser" class="hidden fixed inset-0 z-[100] bg-black/50 items-center justify-center p-4"><div class="bg-white rounded-xl w-full max-w-md p-5 shadow-xl"><div class="flex justify-between items-center mb-4"><div><div id="choose-team" class="text-xs text-emerald-700 font-bold"></div><h3 id="choose-title" class="font-extrabold text-xl">선수 선택</h3></div><button id="close" class="text-gray-500 text-2xl">×</button></div><p class="text-xs text-gray-500 mb-3">선택한 구단에서 해당 포지션 기록이 있는 선수만, 출장이 많은 순으로 표시됩니다.</p><select id="player-choice" class="w-full border rounded-lg p-3 mb-4"></select><div id="player-info" class="text-xs text-gray-500 mb-4 min-h-5"></div><div class="flex gap-2"><button id="clear-position" class="flex-1 border rounded-lg py-2.5 text-sm">포지션 비우기</button><button id="save-player" class="flex-1 bg-emerald-800 text-white rounded-lg py-2.5 text-sm font-bold">선수 선택</button></div></div></div>
+<script>
+/* 팀 대결 계산 (원본 UI: 팀원 / 점수 계산 보완: 정찬호)
+ * 점수 = 같은 시즌 백분위 (0~100점, 50점 = 리그 중간) - 6각형 지표와 같은 방식
+ *   공격: wRC+  (비교 대상: 그 시즌 100타석 이상 타자)
+ *   수비: 수비지수 (비교 대상: 그 시즌 같은 포지션 수비지수 보유 선수)
+ *   투수: FIP   (비교 대상: 그 시즌 20이닝 이상 투수, 낮을수록 높은 점수)
+ *   기록이 없으면 50점(평균)으로 처리 - 0점 처리하면 백업·신인을 고를 때 지나치게 불리해짐
+ * 종합 = 공격 50% + 수비 25% + 투수 25% (득점 = 공격 절반, 실점 억제 = 수비+투수 절반)
+ */
+const DB=KBO_DATABASE;
+const POSITIONS=[
+ {code:'P',name:'투수',cls:'pos-p'},{code:'C',name:'포수',cls:'pos-c'},
+ {code:'1B',name:'1루수',cls:'pos-1b'},{code:'2B',name:'2루수',cls:'pos-2b'},
+ {code:'3B',name:'3루수',cls:'pos-3b'},{code:'SS',name:'유격수',cls:'pos-ss'},
+ {code:'LF',name:'좌익수',cls:'pos-lf'},{code:'CF',name:'중견수',cls:'pos-cf'},
+ {code:'RF',name:'우익수',cls:'pos-rf'},{code:'DH',name:'지명타자',cls:'pos-dh'}
+];
+const FIELD=['C','1B','2B','3B','SS','LF','CF','RF'];
+const POS_MAP={'포수':'C','1루수':'1B','2루수':'2B','3루수':'3B','유격수':'SS','좌익수':'LF','중견수':'CF','우익수':'RF'};
+const W={off:.5,def:.25,pit:.25};
+const teams=['KIA','삼성','LG','두산','KT','SSG','롯데','한화','NC','키움'];
+const seasonEl=document.getElementById('season'), aTeam=document.getElementById('team-a'), bTeam=document.getElementById('team-b');
+[...new Set(DB.batters.map(x=>String(x.시즌)))].sort().forEach(y=>seasonEl.add(new Option(y+' 시즌',y)));
+teams.forEach(t=>{aTeam.add(new Option(t,t));bTeam.add(new Option(t,t));});seasonEl.value='2026';aTeam.value='KIA';bTeam.value='삼성';
+const lineups={a:{},b:{}};let active={side:'a',pos:'P'};
+const num=v=>v===null||v===undefined||v===''||isNaN(Number(v))?null:Number(v);
+const fipOf=(season,id)=>{const a=window.SixAxis&&SixAxis.getAdvancedPitcherData?SixAxis.getAdvancedPitcherData(String(season),Number(id)):null;return a?num(a.fip):null};
+
+// 시즌별 비교 대상(백분위 기준) 만들기 - 한 번만 계산
+const POOL={};
+function pool(season){
+ if(POOL[season])return POOL[season];
+ const s=Number(season);
+ const wrc=DB.batters.filter(x=>Number(x.시즌)===s&&Number(x.PA)>=100).map(x=>num(x['wRC+'])).filter(v=>v!==null);
+ const fip=DB.pitchers.filter(x=>Number(x.시즌)===s&&Number(x.IP_decimal)>=20).map(x=>fipOf(s,x.선수ID)).filter(v=>v!==null);
+ const def={};FIELD.forEach(c=>def[c]=DB.fielding.filter(x=>Number(x.시즌)===s&&POS_MAP[x.POS]===c).map(x=>num(x.수비지수)).filter(v=>v!==null));
+ return POOL[season]={wrc,fip,def};
+}
+function pct(v,arr,lowerBetter){
+ if(v===null||!arr.length)return null;
+ let below=0,eq=0;arr.forEach(x=>{if(x<v)below++;else if(x===v)eq++;});
+ const p=(below+eq/2)/arr.length*100;return lowerBetter?100-p:p;
+}
+const sc=v=>v===null?50:v;   // 기록 없음 → 50점
+
+function getRows(side,pos){
+ const season=Number(seasonEl.value), team=(side==='a'?aTeam:bTeam).value, P=pool(season);
+ const bat=id=>DB.batters.find(x=>Number(x.시즌)===season&&String(x.선수ID)===String(id)&&x.팀명===team)||DB.batters.find(x=>Number(x.시즌)===season&&String(x.선수ID)===String(id));
+ if(pos==='P'){
+  return DB.pitchers.filter(x=>Number(x.시즌)===season&&x.팀명===team).map(x=>{
+   const fip=fipOf(season,x.선수ID), role=(Number(x.GS)||0)/(Number(x.G)||1)>=.5?'선발':'불펜';
+   return {id:String(x.선수ID),name:x.선수명,team,fip,pitP:pct(fip,P.fip,true),ip:Number(x.IP_decimal)||0,
+    extra:`${role} · ${x.IP??'-'}이닝 · ERA ${x.ERA??'-'} · FIP ${fip===null?'-':fip.toFixed(2)}`,position:'P'};
+  }).sort((a,b)=>b.ip-a.ip);
+ }
+ if(pos==='DH'){
+  return DB.batters.filter(x=>Number(x.시즌)===season&&x.팀명===team&&Number(x.PA)>0).map(x=>{
+   const w=num(x['wRC+']);return {id:String(x.선수ID),name:x.선수명,team,wrc:w,offP:pct(w,P.wrc),pa:Number(x.PA),extra:`${x.PA}타석`,position:'DH'};
+  }).sort((a,b)=>b.pa-a.pa);
+ }
+ const rows=DB.fielding.filter(x=>Number(x.시즌)===season&&x.팀명===team&&POS_MAP[x.POS]===pos).sort((a,b)=>(Number(b.IP_decimal)||0)-(Number(a.IP_decimal)||0));
+ return rows.map(f=>{
+  const b=bat(f.선수ID),w=b?num(b['wRC+']):null,d=num(f.수비지수);
+  return {id:String(f.선수ID),name:f.선수명,team,wrc:w,offP:pct(w,P.wrc),defense:d,defP:pct(d,P.def[pos]),ip:Number(f.IP_decimal)||0,pa:b?Number(b.PA):0,
+   extra:`수비 ${f.IP??'-'}이닝 · ${b?b.PA:0}타석`,position:pos};
+ }).filter((p,i,arr)=>arr.findIndex(q=>q.id===p.id)===i);
+}
+function scores(side){
+ const L=lineups[side],bats=[...FIELD,'DH'].map(c=>L[c]).filter(Boolean),flds=FIELD.map(c=>L[c]).filter(Boolean);
+ const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+ return {off:avg(bats.map(p=>sc(p.offP))),def:avg(flds.map(p=>sc(p.defP))),pit:L.P?sc(L.P.pitP):null};
+}
+const f1=v=>v===null?'-':v.toFixed(1);
+function statText(p,code){
+ if(!p)return null;
+ if(code==='P')return `FIP ${p.fip===null?'-':p.fip.toFixed(2)} · ${f1(sc(p.pitP))}점`;
+ const o=`wRC+ ${p.wrc??'-'}`;
+ if(code==='DH')return `${o} · ${f1(sc(p.offP))}점`;
+ return `${o} · 수비 ${p.defense===null?'-':p.defense.toFixed(1)}`;
+}
+function render(side){
+ const wrap=document.getElementById('positions-'+side);wrap.innerHTML='';
+ POSITIONS.forEach(pos=>{
+  const p=lineups[side][pos.code],btn=document.createElement('button');
+  btn.type='button';btn.className='pos '+pos.cls+(p?' filled':'');
+  btn.innerHTML=`<span class="abbr">${pos.code}</span><div class="pname">${p?p.name:'선수 선택'}</div><div class="stat">${p?statText(p,pos.code):pos.name}</div>`;
+  btn.addEventListener('click',()=>openChooser(side,pos.code));wrap.appendChild(btn);
+ });
+ const s=scores(side);
+ document.getElementById('offense-'+side).textContent=f1(s.off);
+ document.getElementById('defense-'+side).textContent=f1(s.def);
+ document.getElementById('pitch-'+side).textContent=f1(s.pit);
+}
+function optionText(p,pos){
+ if(pos==='P')return `${p.name} · ${p.extra}`;
+ const o=`wRC+ ${p.wrc??'기록 없음'}`;
+ if(pos==='DH')return `${p.name} · ${o} · ${p.extra}`;
+ return `${p.name} · ${o} · 수비지수 ${p.defense===null?'없음(50점 처리)':p.defense.toFixed(1)} · ${p.extra}`;
+}
+function openChooser(side,pos){
+ active={side,pos};const team=(side==='a'?aTeam:bTeam).value,meta=POSITIONS.find(x=>x.code===pos),rows=getRows(side,pos);
+ document.getElementById('choose-team').textContent=team+' · '+(side==='a'?'우리 팀':'상대 팀');
+ document.getElementById('choose-title').textContent=meta.name+' 선수 선택';
+ const sel=document.getElementById('player-choice');sel.innerHTML='';
+ sel.add(new Option(rows.length?'선수를 선택하세요':'이 포지션 기록이 있는 선수가 없습니다',''));
+ rows.forEach(p=>sel.add(new Option(optionText(p,pos),p.id)));
+ const current=lineups[side][pos];sel.value=current?.id||'';
+ updateInfo();document.getElementById('chooser').classList.remove('hidden');document.getElementById('chooser').classList.add('flex');
+}
+function updateInfo(){
+ const {side,pos}=active,id=document.getElementById('player-choice').value,p=getRows(side,pos).find(x=>x.id===id);
+ let t='';
+ if(p&&pos==='P')t=`투수 점수 ${f1(sc(p.pitP))}점 (그 시즌 20이닝 이상 투수 중 FIP 백분위)${p.pitP===null?' · FIP 기록 없음 → 50점':''}`;
+ else if(p)t=`공격 ${f1(sc(p.offP))}점${p.offP===null?'(기록 없음)':''}`+(pos==='DH'?'':` · 수비 ${f1(sc(p.defP))}점${p.defP===null?'(수비지수 없음 → 평균 50점)':''}`)+` · ${p.extra}`;
+ document.getElementById('player-info').textContent=t;
+}
+function closeChooser(){document.getElementById('chooser').classList.add('hidden');document.getElementById('chooser').classList.remove('flex')}
+document.getElementById('player-choice').addEventListener('change',updateInfo);
+document.getElementById('close').addEventListener('click',closeChooser);
+document.getElementById('clear-position').addEventListener('click',()=>{delete lineups[active.side][active.pos];render(active.side);closeChooser()});
+document.getElementById('save-player').addEventListener('click',()=>{
+ const {side,pos}=active,id=document.getElementById('player-choice').value;
+ if(!id){alert('선수를 선택해주세요.');return}
+ const p=getRows(side,pos).find(x=>x.id===id);if(!p)return;
+ if(Object.entries(lineups[side]).some(([k,v])=>k!==pos&&v.id===id)){alert('같은 선수를 다른 포지션에 이미 선택했습니다.');return}
+ lineups[side][pos]=p;render(side);closeChooser();
+});
+// 주전으로 채우기: 이닝이 많은 투수 1명, 포지션별 수비 이닝 최다 선수, 남은 타자 중 타석 최다를 지명타자로
+function autoFill(side){
+ const L={},used=new Set();
+ const p=getRows(side,'P')[0];if(p){L.P=p;}
+ FIELD.forEach(c=>{const r=getRows(side,c).find(x=>!used.has(x.id));if(r){L[c]=r;used.add(r.id);}});
+ const dh=getRows(side,'DH').find(x=>!used.has(x.id));if(dh)L.DH=dh;
+ lineups[side]=L;render(side);
+}
+document.getElementById('auto-a').addEventListener('click',()=>autoFill('a'));
+document.getElementById('auto-b').addEventListener('click',()=>autoFill('b'));
+function resetSide(side){lineups[side]={};render(side)}
+function resetAll(){resetSide('a');resetSide('b');document.getElementById('result').textContent='구단 또는 시즌이 변경되었습니다. 라인업을 다시 선택하세요.'}
+seasonEl.addEventListener('change',resetAll);
+aTeam.addEventListener('change',()=>{if(aTeam.value===bTeam.value){alert('우리 팀과 상대 팀은 다른 구단을 선택해주세요.');aTeam.value=teams.find(t=>t!==bTeam.value)}resetSide('a');document.getElementById('title-a').textContent=aTeam.value+' 라인업';document.getElementById('result').textContent='구단이 변경되었습니다. 라인업을 다시 선택하세요.'});
+bTeam.addEventListener('change',()=>{if(bTeam.value===aTeam.value){alert('우리 팀과 상대 팀은 다른 구단을 선택해주세요.');bTeam.value=teams.find(t=>t!==aTeam.value)}resetSide('b');document.getElementById('title-b').textContent=bTeam.value+' 라인업';document.getElementById('result').textContent='구단이 변경되었습니다. 라인업을 다시 선택하세요.'});
+document.getElementById('title-a').textContent=aTeam.value+' 라인업';document.getElementById('title-b').textContent=bTeam.value+' 라인업';
+document.getElementById('calculate').addEventListener('click',()=>{
+ const missing=POSITIONS.filter(p=>!lineups.a[p.code]||!lineups.b[p.code]);
+ if(missing.length){alert('양 팀의 10자리(투수·야수 8명·지명타자)를 모두 선택해주세요.\n비어 있는 자리: '+[...new Set(missing.map(p=>p.name))].join(', '));return}
+ const a=scores('a'),b=scores('b'),tot=s=>s.off*W.off+s.def*W.def+s.pit*W.pit,ta=tot(a),tb=tot(b);
+ const res=(x,y)=>Math.abs(x-y)<0.05?'동률':x>y?aTeam.value+' 우세':bTeam.value+' 우세';
+ const overall=Math.abs(ta-tb)<0.05?'종합 동률':(ta>tb?aTeam.value:bTeam.value)+' 우세';
+ const box=(t,x,y,bg)=>`<div class="${bg} rounded-lg p-4"><div class="text-xs text-gray-500 mb-2">${t}</div><b class="text-lg">${f1(x)} : ${f1(y)}</b><div class="text-sm font-bold mt-1">${res(x,y)}</div></div>`;
+ const noRec=[...Object.values(lineups.a),...Object.values(lineups.b)].filter(p=>(p.position==='P'&&p.pitP===null)||(p.position!=='P'&&p.offP===null)||(FIELD.includes(p.position)&&p.defP===null)).length;
+ document.getElementById('result').innerHTML=`
+ <div class="text-xs font-bold text-emerald-700 mb-2">최종 결과 (${aTeam.value} : ${bTeam.value})</div><div class="text-2xl sm:text-3xl font-black text-gray-900 mb-1">${overall}</div>
+ <div class="text-sm text-gray-500 mb-5">종합 점수 ${f1(ta)} : ${f1(tb)}</div>
+ <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+ ${box('공격 · wRC+ 백분위 평균 (9명) · 50%',a.off,b.off,'bg-emerald-50')}
+ ${box('수비 · 수비지수 백분위 평균 (8명) · 25%',a.def,b.def,'bg-blue-50')}
+ ${box('투수 · FIP 백분위 · 25%',a.pit,b.pit,'bg-gray-100')}</div>
+ <p class="text-xs text-gray-500 mt-4 text-left leading-relaxed">※ 점수는 같은 시즌 선수들 사이의 백분위(50점 = 리그 중간)라 공격·수비·투수를 같은 크기로 비교할 수 있습니다. 종합은 공격 50%, 실점 억제(수비 25% + 투수 25%) 50%로 합산한 단순 비교이며 실제 경기 결과 예측은 아닙니다.
+ ${noRec?`<br>※ 기록이 없는 항목 ${noRec}개는 평균(50점)으로 처리했습니다. 수비지수는 300이닝 이상 선수만 있어서 백업·신인은 평균으로 봅니다.`:''}</p>`;
+});
+render('a');render('b');
+</script></body></html>

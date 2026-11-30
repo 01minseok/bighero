@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BIGHERO - 구단 상세와 분석</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8faf9; color: #1f2937; }
+    .bar { height: 6px; border-radius: 99px; background: #e5ece7; overflow: hidden; }
+    .bar > i { display: block; height: 100%; border-radius: 99px; }
+  </style>
+  <!-- 데이터: 팀 DB (kbo_database.js) 의 games · batters · pitchers 를 페이지에서 바로 계산 -->
+  <script src="kbo_database.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a>
+      <nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="hover:text-emerald-700">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a>
+        <a href="team.html" class="text-emerald-700 font-bold">구단 분석</a>
+        <a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 flex-1 w-full space-y-10">
+
+    <!-- 1. 구단 헤더 -->
+    <section>
+      <div class="flex flex-wrap justify-between items-end gap-3 mb-4">
+        <div>
+          <div class="text-[11px] font-bold tracking-widest text-emerald-700">TEAM DETAIL & ANALYSIS</div>
+          <h1 class="text-2xl font-extrabold text-gray-900 mt-1">구단 상세와 분석</h1>
+        </div>
+        <div class="flex gap-2">
+          <select id="team-select" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold shadow-sm"></select>
+          <select id="season-select" class="border border-gray-300 text-xs rounded px-3 py-2 bg-white font-semibold shadow-sm"></select>
+        </div>
+      </div>
+      <div class="bg-slate-900 text-white rounded-xl p-6 shadow-md">
+        <div class="flex flex-wrap justify-between items-center gap-6">
+          <div class="flex items-center gap-4">
+            <div id="t-badge" class="w-14 h-14 rounded-lg flex items-center justify-center font-black text-lg border border-slate-700">-</div>
+            <div>
+              <div id="t-name" class="text-2xl font-bold">-</div>
+              <div id="t-stadium" class="text-xs text-slate-400 mt-0.5">-</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-6 text-center">
+            <div><div class="text-[11px] text-slate-400">순위</div><div id="t-rank" class="text-2xl font-black mt-1 text-emerald-400">-</div></div>
+            <div><div class="text-[11px] text-slate-400">승-패-무</div><div id="t-record" class="text-2xl font-black mt-1">-</div></div>
+            <div><div class="text-[11px] text-slate-400">승률</div><div id="t-pct" class="text-2xl font-black mt-1 text-emerald-400">-</div></div>
+            <div><div class="text-[11px] text-slate-400">팀 타율</div><div id="t-avg" class="text-2xl font-black mt-1">-</div></div>
+            <div><div class="text-[11px] text-slate-400">팀 평균자책점</div><div id="t-era" class="text-2xl font-black mt-1">-</div></div>
+            <div><div class="text-[11px] text-slate-400">득점 / 실점</div><div id="t-runs" class="text-2xl font-black mt-1">-</div></div>
+          </div>
+        </div>
+        <div id="t-rank-strip" class="flex flex-wrap gap-1.5 mt-5 pt-4 border-t border-slate-700"></div>
+      </div>
+    </section>
+
+    <!-- 2. 팀의 선수들 -->
+    <section>
+      <div class="flex justify-between items-end mb-4">
+        <div>
+          <div class="text-[11px] font-bold tracking-widest text-emerald-700">PLAYERS</div>
+          <h2 id="p-title" class="text-xl font-extrabold text-gray-900 mt-1">-</h2>
+          <p class="text-xs text-gray-400 mt-1">타석·이닝이 많은 주전 순 · 카드를 누르면 오른쪽에 요약이 나옵니다.</p>
+        </div>
+        <div class="flex bg-gray-100 rounded-lg p-1 text-xs font-bold">
+          <button id="tab-h" class="px-3.5 py-1.5 rounded-md">타자</button>
+          <button id="tab-p" class="px-3.5 py-1.5 rounded-md">투수</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div id="p-grid" class="lg:col-span-2 grid grid-cols-2 md:grid-cols-3 gap-3"></div>
+        <div id="p-panel" class="bg-slate-900 text-white rounded-xl p-6 shadow-md flex flex-col"></div>
+      </div>
+    </section>
+
+    <!-- 3. 홈구장 승률 (Figma 02 / BALLPARK & PERFORMANCE) -->
+    <section>
+      <div class="flex flex-wrap justify-between items-end gap-2 mb-4">
+        <div>
+          <div class="text-[11px] font-bold tracking-widest text-emerald-700">BALLPARK & PERFORMANCE</div>
+          <h2 class="text-xl font-extrabold text-gray-900 mt-1">홈구장은 승률과 어떻게 연결될까?</h2>
+        </div>
+        <div class="flex items-center gap-3"><div class="text-[11px] text-gray-400">홈 = 주 홈구장 경기 · 승률 = 승 ÷ (승 + 패)</div><a id="ballpark-link" href="ballpark.html" class="border border-emerald-700 text-emerald-800 text-xs font-bold rounded-lg px-3 py-1.5 hover:bg-emerald-50 whitespace-nowrap">10개 구장 전체 비교 보기 →</a></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- 구장 그림 -->
+        <div class="bg-[#0F3B2C] text-white rounded-xl p-5 shadow-sm flex flex-col">
+          <div id="park-name" class="text-xs font-bold text-emerald-300">-</div>
+          <div class="text-[10px] text-emerald-100/60 mt-0.5">좌우·중앙 거리 차이를 3배로 강조해 그린 구장 형태</div>
+          <svg viewBox="0 0 400 350" class="w-full h-56 mt-2">
+            <path id="pk-field" d="" fill="#1B5A42" stroke="#2E7D5B" stroke-width="2"/>
+            <path id="pk-fence" d="" fill="none" stroke="#B7D3B8" stroke-width="3" stroke-linecap="round"/>
+            <line x1="200" y1="320" x2="200" y2="105" stroke="#B7D3B8" stroke-dasharray="4,4" stroke-width="1.5" opacity=".6"/>
+            <polygon points="200,240 265,175 200,110 135,175" fill="#1B5A42" stroke="#C2A379" stroke-width="6" stroke-linejoin="round"/>
+            <polygon points="200,225 250,175 200,125 150,175" fill="#C2A379" opacity="0.85"/>
+            <polygon points="200,325 195,318 205,318" fill="#FFFFFF"/>
+            <text id="pk-c" x="200" y="80" fill="#FFFFFF" font-size="16" font-weight="bold" text-anchor="middle">중앙 -</text>
+            <text id="pk-l" x="35" y="130" fill="#FFFFFF" font-size="15" font-weight="bold" text-anchor="end">좌 -</text>
+            <text id="pk-r" x="365" y="130" fill="#FFFFFF" font-size="15" font-weight="bold" text-anchor="start">우 -</text>
+            <text x="200" y="343" fill="#FFFFFF" font-size="11" font-weight="600" letter-spacing="1" text-anchor="middle">HOME</text>
+          </svg>
+          <div id="park-foot" class="text-[11px] text-emerald-100/80 border-t border-white/10 pt-3 mt-auto">-</div>
+        </div>
+        <!-- 홈·원정 카드 -->
+        <div class="lg:col-span-2 flex flex-col">
+          <div class="flex justify-between items-end mb-3"><div id="h-head" class="text-lg font-extrabold text-gray-900">-</div><div id="h-total" class="text-[11px] text-gray-400">-</div></div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+            <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl p-5 flex flex-col">
+              <div id="h-home-label" class="text-xs font-bold text-emerald-800">홈</div>
+              <div id="h-home" class="text-4xl font-black text-emerald-700 mt-3">-</div>
+              <div class="bar mt-3"><i id="h-home-bar" style="background:#047857"></i></div>
+              <div id="h-home-rec" class="text-sm font-bold text-gray-800 mt-4">-</div>
+              <div id="h-home-sub" class="text-[11px] text-gray-400 mt-1">-</div>
+              <div id="h-home-vs" class="text-[11px] text-gray-500 mt-auto pt-3">-</div>
+            </div>
+            <div class="bg-white border border-gray-200 rounded-xl p-5 flex flex-col">
+              <div class="text-xs font-bold text-gray-700">원정 / 상대 홈구장</div>
+              <div id="h-away" class="text-4xl font-black text-gray-900 mt-3">-</div>
+              <div class="bar mt-3"><i id="h-away-bar" style="background:#9ca3af"></i></div>
+              <div id="h-away-rec" class="text-sm font-bold text-gray-800 mt-4">-</div>
+              <div id="h-away-sub" class="text-[11px] text-gray-400 mt-1">-</div>
+              <div id="h-away-vs" class="text-[11px] text-gray-500 mt-auto pt-3">-</div>
+            </div>
+            <div class="bg-slate-900 text-white rounded-xl p-5 flex flex-col">
+              <div class="text-xs font-bold text-emerald-300">홈 − 원정 승률 차이</div>
+              <div id="h-diff" class="text-4xl font-black mt-3">-</div>
+              <p id="h-diff-txt" class="text-xs text-slate-300 mt-4 leading-relaxed">-</p>
+              <div id="h-diff-sub" class="text-[11px] text-slate-400 mt-auto pt-3">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap justify-between items-end gap-2 mt-8 mb-3">
+        <h3 class="text-base font-extrabold text-gray-900">구장 크기와 팀 성적, 함께 비교하기</h3>
+        <div id="park-legend" class="text-[11px] text-gray-400">-</div>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto border-t-2 border-t-slate-800">
+        <table class="w-full text-xs min-w-[1150px]">
+          <thead class="text-[11px] text-gray-400 border-b border-gray-200"><tr>
+            <th class="py-3 pl-4 text-left">팀 / 홈구장</th><th class="py-3 text-left">거리 (m) · 좌 / 중 / 우</th><th class="py-3 text-left">득점 파크팩터</th><th class="py-3 text-left">크기 · 형태 특성</th>
+            <th class="py-3 pr-6 text-left text-emerald-700 w-[13%]">홈 전적 / 승률</th><th class="py-3 pr-6 text-left w-[13%]">원정 전적 / 승률</th><th class="py-3 pr-6 text-right">홈 − 원정</th><th class="py-3 pr-4 text-left text-emerald-700 w-[13%]">전체 전적 / 승률</th>
+          </tr></thead>
+          <tbody id="park-rows" class="divide-y divide-gray-100"></tbody>
+        </table>
+      </div>
+      <div id="park-insights" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4"></div>
+      <div class="bg-white border border-gray-200 rounded-xl p-4 mt-4 text-[11px] text-gray-500 leading-relaxed">
+        <b class="text-gray-700">해석 주의 · 상관관계와 인과관계는 다릅니다.</b> 10개 구장 · 한 시즌만 비교한 결과입니다. 팀 전력, 상대, 일정, 투수진, 날씨와 표본 차이를 통제하지 않았으므로 구장 크기가 승률을 만들었다고 단정할 수 없습니다.
+      </div>
+    </section>
+
+    <!-- 4. 상대 전적 (Figma 03 / MATCHUP INTELLIGENCE) -->
+    <section>
+      <div class="mb-4">
+        <div class="text-[11px] font-bold tracking-widest text-emerald-700">MATCHUP INTELLIGENCE</div>
+        <h2 class="text-xl font-extrabold text-gray-900 mt-1">어떤 팀에 강하고, 어디서 흔들릴까?</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-emerald-900 text-white rounded-xl p-6 shadow-sm">
+          <div class="text-[10px] font-bold tracking-wider text-emerald-300">STRONG MATCHUP / 가장 강한 상대</div>
+          <div class="flex justify-between items-end mt-3"><div id="vs-best" class="text-2xl font-black">-</div><div id="vs-best-pct" class="text-4xl font-black text-lime-300">-</div></div>
+          <div id="vs-best-sub" class="text-xs text-emerald-200 mt-3">-</div>
+          <p id="vs-best-txt" class="text-xs text-emerald-50 mt-2 leading-relaxed">-</p>
+        </div>
+        <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+          <div class="text-[10px] font-bold tracking-wider text-emerald-700">CHALLENGING MATCHUP / 가장 약한 상대</div>
+          <div class="flex justify-between items-end mt-3"><div id="vs-worst" class="text-2xl font-black text-gray-900">-</div><div id="vs-worst-pct" class="text-4xl font-black text-gray-900">-</div></div>
+          <div id="vs-worst-sub" class="text-xs text-gray-400 mt-3">-</div>
+          <p id="vs-worst-txt" class="text-xs text-gray-600 mt-2 leading-relaxed">-</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-between items-center gap-2 mt-8 mb-3">
+        <h3 class="text-base font-extrabold text-gray-900">상대별 전적</h3>
+        <div id="vs-legend" class="text-[11px] text-gray-500 flex items-center gap-3"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto border-t-2 border-t-slate-800">
+        <table class="w-full text-xs min-w-[900px]">
+          <thead class="text-[11px] text-gray-400 border-b border-gray-200"><tr id="vs-head">
+            <th class="py-3 pl-4 text-left cursor-pointer" data-k="opp">상대팀</th><th class="py-3 text-right cursor-pointer" data-k="g">경기</th><th class="py-3 pl-6 text-left">승-패-무</th>
+            <th class="py-3 text-left w-1/4 cursor-pointer" data-k="pct">상대 승률</th><th class="py-3 pl-6 text-left cursor-pointer" data-k="hpct">홈 승-패-무</th><th class="py-3 text-left cursor-pointer" data-k="apct">원정 승-패-무</th>
+            <th class="py-3 text-left cursor-pointer" data-k="diff">득실차</th><th class="py-3 pr-4 text-left">관찰 패턴</th>
+          </tr></thead>
+          <tbody id="vs-rows" class="divide-y divide-gray-100"></tbody>
+          <tfoot id="vs-foot" class="bg-gray-50 font-bold border-t border-gray-200"></tfoot>
+        </table>
+      </div>
+      <div id="insights" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4"></div>
+      <p class="text-[11px] text-gray-400 mt-3">해석 범위: 상대팀별 경기 수가 16경기 안팎이라 한두 경기로 승률이 크게 흔들립니다. 장소별 승률은 표본이 더 작으므로 경향으로만 봐 주세요.</p>
+    </section>
+
+    <!-- 5. 숫자를 읽는 기준 -->
+    <section class="border-t border-gray-200 pt-8 grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div><h3 class="text-lg font-extrabold text-gray-900">숫자를 읽는 기준</h3><p class="text-xs text-gray-400 mt-1">같은 시즌, 같은 계산식으로 비교합니다.</p></div>
+      <div><div class="text-xs font-bold text-emerald-700">승률</div><div class="text-sm font-bold text-gray-800 mt-1">승 ÷ (승 + 패)</div><p class="text-xs text-gray-400 mt-1">무승부는 경기 수에는 포함하지만 승률 분모에서는 제외합니다.</p></div>
+      <div><div class="text-xs font-bold text-emerald-700">%p</div><div class="text-sm font-bold text-gray-800 mt-1">두 승률의 절대 차이</div><p class="text-xs text-gray-400 mt-1">.600과 .500의 차이는 +10.0%p입니다.</p></div>
+      <div><div class="text-xs font-bold text-emerald-700">분석 데이터</div><div class="text-sm font-bold text-gray-800 mt-1">KBO 정규시즌 경기 결과</div><p class="text-xs text-gray-400 mt-1">팀 DB games 표 · 홈 = 그 팀이 홈팀인 경기(제2구장 포함)</p></div>
+    </section>
+  </main>
+
+  <footer class="bg-slate-900 text-slate-400 text-xs py-10 mt-10">
+    <div class="max-w-7xl mx-auto px-6 flex justify-between items-center">
+      <div><span class="text-xl font-black text-white tracking-wider">BIGHERO</span><p class="text-[11px] text-slate-500 mt-1">KBO 전처리 데이터 기반 인터랙티브 웹 시스템</p></div>
+      <div>© 2026 BIGHERO. ALL RIGHTS RESERVED.</div>
+    </div>
+  </footer>
+
+<script>
+/* 구단 상세와 분석 (Figma '구단 상세와 분석' 화면 기준)
+ * 순위·승패: games 표로 직접 계산 (승률 = 승 ÷ (승+패), 무승부 제외)
+ * 팀 타율 = 팀 타자 안타 합 ÷ 타수 합 · 팀 평균자책점 = 자책점 합 × 9 ÷ 이닝 합
+ * 홈 = 주 홈구장 경기 (홈구장 분석 페이지와 같은 기준) */
+const DB = KBO_DATABASE, CDB = kboCompleteDatabase;
+const TEAM_KEYS = ['KIA','삼성','LG','두산','KT','SSG','롯데','한화','NC','키움'];
+const params = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+const pct = (w, l) => (w + l) ? w / (w + l) : null;
+const f3 = v => v === null || v === undefined || isNaN(v) ? '-' : Number(v).toFixed(3).replace(/^0/, '');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let state = { team: TEAM_KEYS.includes(params.get('team')) ? params.get('team') : 'KIA', season: null, tab: 'h', pick: null, vsSort: 'pct', vsDir: -1 };
+
+const seasons = Object.keys(CDB).sort();
+state.season = seasons.includes(params.get('season')) ? params.get('season') : seasons.at(-1);
+$('team-select').innerHTML = TEAM_KEYS.map(k => `<option value="${k}">${CDB[state.season][k].fullName}</option>`).join('');
+$('season-select').innerHTML = seasons.map(s => `<option value="${s}">${s} 시즌</option>`).join('');
+
+function record(games, team) {
+  const r = { g: 0, w: 0, l: 0, d: 0, rs: 0, ra: 0, ow: 0, ol: 0 };
+  games.forEach(x => {
+    const home = x.홈팀 === team, my = home ? x.홈득점 : x.원정득점, op = home ? x.원정득점 : x.홈득점;
+    r.g++; r.rs += my; r.ra += op;
+    if (x.무승부여부 === 'Y') r.d++;
+    else if (x.승리팀 === team) { r.w++; if (x.점수차 === 1) r.ow++; }
+    else { r.l++; if (x.점수차 === 1) r.ol++; }
+  });
+  r.pct = pct(r.w, r.l);
+  return r;
+}
+
+function standings(season) {
+  const g = DB.games.filter(x => String(x.시즌) === season);
+  return TEAM_KEYS.map(t => ({ team: t, ...record(g.filter(x => x.홈팀 === t || x.원정팀 === t), t) }))
+    .sort((a, b) => b.pct - a.pct);
+}
+
+function renderHeader() {
+  const meta = CDB[state.season][state.team], st = standings(state.season), me = st.find(x => x.team === state.team);
+  $('t-badge').innerText = meta.badge;
+  $('t-badge').className = `w-14 h-14 ${meta.color} text-white rounded-lg flex items-center justify-center font-black text-lg border border-slate-700`;
+  $('t-name').innerText = meta.fullName;
+  $('t-stadium').innerText = `${meta.stadium} · ${state.season} 시즌`;
+  $('t-rank').innerText = `${st.indexOf(me) + 1}위`;
+  $('t-record').innerText = `${me.w}-${me.l}-${me.d}`;
+  $('t-pct').innerText = f3(me.pct);
+  const bat = DB.batters.filter(x => String(x.시즌) === state.season && x.팀명 === state.team);
+  const pit = DB.pitchers.filter(x => String(x.시즌) === state.season && x.팀명 === state.team);
+  const sum = (a, k) => a.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  $('t-avg').innerText = f3(sum(bat, 'H') / sum(bat, 'AB'));
+  const ip = sum(pit, 'IP_decimal');
+  $('t-era').innerText = ip ? (sum(pit, 'ER') * 9 / ip).toFixed(2) : '-';
+  $('t-runs').innerText = `${me.rs} / ${me.ra}`;
+  $('t-rank-strip').innerHTML = st.map((x, i) => `<button data-team="${x.team}" class="px-2.5 py-1 rounded text-[11px] font-semibold ${x.team === state.team ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${i + 1}. ${CDB[state.season][x.team].badge} ${f3(x.pct)}</button>`).join('');
+  document.querySelectorAll('#t-rank-strip button').forEach(b => b.onclick = () => setTeam(b.dataset.team));
+}
+
+function detailUrl(p, type) {
+  return `details.html?name=${encodeURIComponent(p.name)}&season=${state.season}&id=${p.선수ID}&type=${type}&team=${encodeURIComponent(state.team)}`;
+}
+
+function renderPlayers() {
+  const team = CDB[state.season][state.team];
+  $('p-title').innerText = `${team.fullName}의 선수들`;
+  ['h', 'p'].forEach(t => $('tab-' + t).className = 'px-3.5 py-1.5 rounded-md transition ' + (state.tab === t ? 'bg-emerald-800 text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'));
+  const isH = state.tab === 'h';
+  const list = isH ? [...team.hitters].sort((a, b) => (b.PA || 0) - (a.PA || 0)).slice(0, 9)
+                   : [...team.pitchers].sort((a, b) => (b.IP_decimal || 0) - (a.IP_decimal || 0)).slice(0, 9);
+  if (!state.pick || !list.some(p => String(p.선수ID) === String(state.pick))) state.pick = list[0] ? String(list[0].선수ID) : null;
+  $('p-grid').innerHTML = list.map(p => {
+    const sel = String(p.선수ID) === state.pick;
+    const stats = isH
+      ? [['타율', p.avg], ['홈런', p.hr], ['wRC+', p.wrcPlus ?? '-']]
+      : [['ERA', Number(p.era).toFixed(2)], ['이닝', p.ip], ['WHIP', Number(p.whip).toFixed(2)]];
+    return `<button data-id="${p.선수ID}" class="text-left rounded-xl border p-4 transition ${sel ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-300' : 'border-gray-200 bg-white hover:border-emerald-400'} shadow-sm">
+      <div class="flex justify-between items-center"><span class="text-lg font-black ${sel ? 'text-emerald-700' : 'text-gray-300'}">${esc(p.num.replace('#', ''))}</span><span class="text-[10px] text-gray-400">${esc(isH ? (p.mainPos ? p.mainPos.POS : p.pos) : (p.pos === 'SP' ? '선발' : '불펜'))}</span></div>
+      <div class="font-bold text-gray-900 mt-1 truncate">${esc(p.name)}</div>
+      <div class="grid grid-cols-3 gap-1 mt-3 text-center">${stats.map(([l, v]) => `<div><div class="text-[9px] text-gray-400">${l}</div><div class="text-xs font-bold text-gray-800">${esc(v)}</div></div>`).join('')}</div>
+    </button>`;
+  }).join('') || '<div class="text-sm text-gray-400">선수 기록이 없습니다.</div>';
+  document.querySelectorAll('#p-grid button').forEach(b => b.onclick = () => { state.pick = b.dataset.id; renderPlayers(); });
+
+  const p = list.find(x => String(x.선수ID) === state.pick);
+  if (!p) { $('p-panel').innerHTML = ''; return; }
+  const big = isH
+    ? [['타율', p.avg], ['홈런', p.hr], ['OPS', p.ops], ['타점', p.rbi], ['타석', p.PA], ['wRC+', p.wrcPlus ?? '-']]
+    : [['ERA', Number(p.era).toFixed(2)], ['승-패', `${p.w}-${p.l}`], ['탈삼진', p.so], ['이닝', p.ip], ['WHIP', Number(p.whip).toFixed(2)], ['경기', p.G]];
+  $('p-panel').innerHTML = `
+    <div class="flex justify-between items-start">
+      <div><div class="text-xs text-slate-400">${esc(team.fullName)} · ${isH ? '타자' : (p.pos === 'SP' ? '선발 투수' : '불펜 투수')}</div>
+      <div class="text-2xl font-black mt-1">${esc(p.name)}</div><div class="text-[11px] text-slate-400 mt-0.5">${esc(p.birth)} · ${esc(p.ht)}</div></div>
+      <div class="text-4xl font-black text-emerald-400">${esc(p.num.replace('#', ''))}</div>
+    </div>
+    <div class="grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-slate-700 text-center">
+      ${big.map(([l, v]) => `<div><div class="text-[10px] text-slate-400">${l}</div><div class="text-xl font-black mt-0.5">${esc(v)}</div></div>`).join('')}
+    </div>
+    <a href="${detailUrl(p, isH ? 'hitter' : 'pitcher')}" class="mt-auto pt-6 text-xs font-bold text-emerald-400 hover:underline">상세 프로필 · 6각형 지표 보기 →</a>`;
+}
+
+// 홈구장 분석 페이지(ballpark.html)와 같은 기준: 주 홈구장(경기결과구장명) 경기만 '홈', 2024 '한밭' = 대전
+const VENUE_ALIAS = { '한밭': '대전' };
+function parkOf(season, team) {
+  return DB.stadiums.find(x => String(x.시즌) === season && String(x.홈팀).split('/').includes(team));
+}
+function parkTable(season) {
+  const games = DB.games.filter(x => String(x.시즌) === season);
+  const rows = TEAM_KEYS.map(t => {
+    const park = parkOf(season, t), main = park ? park.경기결과구장명 : null;
+    const g = games.filter(x => x.홈팀 === t || x.원정팀 === t);
+    const homeG = g.filter(x => x.홈팀 === t && (VENUE_ALIAS[x.구장] || x.구장) === main);
+    const home = record(homeG, t), away = record(g.filter(x => x.원정팀 === t), t), total = record(g, t);
+    const rHome = homeG.reduce((s, x) => s + x.홈득점 + x.원정득점, 0) / homeG.length;
+    const awayG = g.filter(x => x.원정팀 === t), rAway = awayG.reduce((s, x) => s + x.홈득점 + x.원정득점, 0) / awayG.length;
+    return { t, park, home, away, total, pf: rHome / rAway, rpgH: rHome, rpgA: rAway, l: park ? park['좌측거리(m)'] : null, c: park ? park['중앙거리(m)'] : null, r: park ? park['우측거리(m)'] : null, dome: park && park.돔여부 === 'Y' };
+  });
+  const cs = rows.map(r => r.c), ss = rows.map(r => (r.l + r.r) / 2);
+  rows.forEach(r => {
+    const f = [], side = (r.l + r.r) / 2;
+    if (r.dome) f.push('돔구장');
+    if (r.c === Math.max(...cs)) f.push('중앙 가장 김');
+    if (r.c === Math.min(...cs)) f.push('중앙 가장 짧음');
+    if (side === Math.max(...ss)) f.push('좌우 가장 김');
+    if (side === Math.min(...ss)) f.push('좌우 가장 짧음');
+    if (r.l !== r.r) f.push(`${r.l > r.r ? '우측' : '좌측'}이 ${Math.abs(r.l - r.r)}m 짧은 비대칭`);
+    if (['LG', '두산'].includes(r.t)) f.push('LG·두산 공용');
+    r.feature = f.join(' · ') || '좌우 대칭 · 리그 평균 규모';
+  });
+  return rows;
+}
+function corr(xs, ys) {
+  const n = xs.length, mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  return sxy / Math.sqrt(sxx * syy);
+}
+function drawPark(p) {
+  const k = 3;   // 실제 차이가 몇 m뿐이라 3배 강조 (홈구장 분석 페이지와 같은 방식)
+  const ls = 1 + k * (p.l - 100) / 100, rs = 1 + k * (p.r - 100) / 100, cs = 1 + k * (p.c - 122) / 122;
+  const lx = 200 - 150 * ls, ly = 320 - 180 * ls, rx = 200 + 150 * rs, ry = 320 - 180 * rs, arc = 210 * cs;
+  $('pk-field').setAttribute('d', `M 200,320 L ${lx},${ly} A ${arc},${arc} 0 0,1 ${rx},${ry} Z`);
+  $('pk-fence').setAttribute('d', `M ${lx},${ly} A ${arc},${arc} 0 0,1 ${rx},${ry}`);
+  $('pk-l').textContent = `좌 ${p.l}m`; $('pk-l').setAttribute('x', lx - 12); $('pk-l').setAttribute('y', ly + 5);
+  $('pk-r').textContent = `우 ${p.r}m`; $('pk-r').setAttribute('x', rx + 12); $('pk-r').setAttribute('y', ry + 5);
+  $('pk-c').textContent = `중앙 ${p.c}m`;
+}
+function renderHome() {
+  const rows = parkTable(state.season), me = rows.find(r => r.t === state.team), T = me.total;
+  const pp = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p';
+  const mainName = me.park ? me.park.구장명 : CDB[state.season][state.team].stadium;
+  $('park-name').innerText = `${mainName}`.toUpperCase();
+  if (me.park) drawPark(me);
+  $('park-foot').innerHTML = `좌 ${me.l}m · 중앙 ${me.c}m · 우 ${me.r}m${me.dome ? ' · 돔구장' : ''} · 득점 파크팩터 <b class="text-white">${me.pf.toFixed(2)}</b> (${me.pf >= 1.05 ? '타자 친화' : me.pf <= .95 ? '투수 친화' : '중립'})<div class="text-[10px] text-emerald-100/60 mt-1">경기당 양 팀 득점: 홈 ${me.rpgH.toFixed(1)}점 · 원정 ${me.rpgA.toFixed(1)}점</div>`;
+  $('ballpark-link').href = `ballpark.html?team=${encodeURIComponent(state.team)}&season=${state.season}`;
+  $('h-head').innerText = `홈에서 ${f3(me.home.pct)}, 원정에서 ${f3(me.away.pct)}`;
+  $('h-total').innerText = `전체 ${f3(T.pct)} / ${T.g}경기`;
+  $('h-home-label').innerText = `홈 / ${mainName}`;
+  $('h-home').innerText = f3(me.home.pct); $('h-home-bar').style.width = (me.home.pct * 100) + '%';
+  $('h-home-rec').innerText = `${me.home.w}승 ${me.home.l}패 ${me.home.d}무`;
+  $('h-home-sub').innerText = `${me.home.g}경기 · 승패 표본 ${me.home.w + me.home.l}경기`;
+  $('h-home-vs').innerText = `전체 승률보다 ${pp(me.home.pct - T.pct)}`;
+  $('h-away').innerText = f3(me.away.pct); $('h-away-bar').style.width = (me.away.pct * 100) + '%';
+  $('h-away-rec').innerText = `${me.away.w}승 ${me.away.l}패 ${me.away.d}무`;
+  $('h-away-sub').innerText = `${me.away.g}경기 · 승패 표본 ${me.away.w + me.away.l}경기`;
+  $('h-away-vs').innerText = `전체 승률보다 ${pp(me.away.pct - T.pct)}`;
+  const diff = me.home.pct - me.away.pct, rank = [...rows].sort((a, b) => (b.home.pct - b.away.pct) - (a.home.pct - a.away.pct)).indexOf(me) + 1;
+  $('h-diff').innerText = pp(diff); $('h-diff').className = 'text-4xl font-black mt-3 ' + (diff >= 0 ? 'text-white' : 'text-red-300');
+  const m = r => (r.w - r.l >= 0 ? '+' : '') + (r.w - r.l);
+  $('h-diff-txt').innerText = `승패 차이는 홈 ${m(me.home)}, 원정 ${m(me.away)}입니다. 홈과 원정 승률 차이는 10개 구단 중 ${rank}번째로 큽니다.`;
+  let lw = 0, ll = 0;
+  DB.games.filter(x => String(x.시즌) === state.season && x.무승부여부 === 'N').forEach(x => { if (x.승리팀 === x.홈팀) lw++; else ll++; });
+  const lh = lw / (lw + ll);
+  $('h-diff-sub').innerText = `리그 전체 홈팀 승률 ${f3(lh)} (홈 이점 ${pp(lh - .5)}) · 전체 ${T.w}승 ${T.l}패 ${T.d}무`;
+  const diffRank = [...rows].sort((a, b) => (b.home.pct - b.away.pct) - (a.home.pct - a.away.pct));
+  $('park-legend').innerText = `${state.season} 시즌 · 10개 구단 · 행을 누르면 그 팀으로 이동`;
+  $('park-rows').innerHTML = rows.map(r => {
+    const sel = r.t === state.team;
+    return `<tr class="${sel ? 'bg-emerald-50/70' : 'hover:bg-gray-50 cursor-pointer'}" data-team="${r.t}">
+      <td class="py-3 pl-4"><div class="font-bold text-gray-900">${esc(CDB[state.season][r.t].fullName)}</div><div class="text-[11px] text-gray-400">${esc(r.park ? r.park.구장명 : '-')}</div></td>
+      <td class="py-3 text-gray-700">${r.l} / ${r.c} / ${r.r}</td>
+      <td class="py-3 font-semibold ${r.pf >= 1.05 ? 'text-rose-500' : r.pf <= .95 ? 'text-sky-600' : 'text-gray-700'}">${r.pf.toFixed(2)} <span class="text-[10px] font-normal text-gray-400">${r.pf >= 1.05 ? '타자 친화' : r.pf <= .95 ? '투수 친화' : '중립'}</span></td>
+      <td class="py-3 text-gray-600">${esc(r.feature)}</td>
+      <td class="py-3 pr-6"><div class="flex justify-between text-[11px] text-gray-400"><span>${r.home.w}–${r.home.l}–${r.home.d}</span><b class="text-base text-emerald-700">${f3(r.home.pct)}</b></div><div class="bar mt-1"><i style="width:${r.home.pct * 100}%;background:#047857"></i></div></td>
+      <td class="py-3 pr-6"><div class="flex justify-between text-[11px] text-gray-400"><span>${r.away.w}–${r.away.l}–${r.away.d}</span><b class="text-base text-gray-700">${f3(r.away.pct)}</b></div><div class="bar mt-1"><i style="width:${r.away.pct * 100}%;background:#9ca3af"></i></div></td>
+      <td class="py-3 pr-6 text-right"><b class="${r.home.pct - r.away.pct >= 0 ? 'text-emerald-700' : 'text-red-600'}">${pp(r.home.pct - r.away.pct)}</b><div class="text-[10px] text-gray-400">${diffRank.indexOf(r) + 1}위</div></td>
+      <td class="py-3 pr-4"><div class="flex justify-between text-[11px] text-gray-400"><span>${r.total.w}–${r.total.l}–${r.total.d}</span><b class="text-base text-emerald-700">${f3(r.total.pct)}</b></div><div class="bar mt-1"><i style="width:${r.total.pct * 100}%;background:#047857"></i></div></td></tr>`;
+  }).join('');
+  document.querySelectorAll('#park-rows tr').forEach(tr => tr.onclick = () => { if (tr.dataset.team !== state.team) setTeam(tr.dataset.team); });
+
+  // 관찰 카드 3개 (Figma: 관찰 01 / 관찰 02 / 가설)
+  const cards = [];
+  const lg = rows.find(r => r.t === 'LG'), ds = rows.find(r => r.t === '두산');
+  const gap = Math.abs(lg.home.pct - ds.home.pct) * 100, same = gap < 5;
+  cards.push([`관찰 01 / 같은 구장, ${same ? '비슷한' : '다른'} 결과`, `잠실 ${lg.c}m, 홈 승률은 LG ${f3(lg.home.pct)} · 두산 ${f3(ds.home.pct)}`,
+    same ? `LG와 두산은 같은 잠실에서 홈경기를 치르고 홈 승률 차이도 ${gap.toFixed(1)}%p로 작았습니다. 다만 두 팀의 전체 승률(${f3(lg.total.pct)} · ${f3(ds.total.pct)})도 함께 봐야 합니다.`
+         : `LG와 두산은 같은 잠실에서 홈경기를 치르지만 홈 승률이 ${gap.toFixed(1)}%p 차이 납니다. 같은 규격에서도 결과가 갈려, 구장 하나로 홈 승률을 설명하기 어렵습니다.`]);
+  const small = [...rows].sort((a, b) => (a.l + a.r) - (b.l + b.r))[0], hr = [...rows].sort((a, b) => b.home.pct - a.home.pct).indexOf(small) + 1;
+  cards.push(['관찰 02 / 작은 구장이 곧 높은 승률은 아님', `좌우가 가장 짧은 ${esc(small.park.경기결과구장명)}, 홈 승률은 ${hr}위`,
+    `좌우 ${small.l}m로 가장 짧은 구장의 ${esc(CDB[state.season][small.t].fullName)}는 홈 승률 ${f3(small.home.pct)}로 10개 구단 중 ${hr}위입니다. 득점 파크팩터 ${small.pf.toFixed(2)}.`]);
+  const rc = corr(rows.map(r => r.c), rows.map(r => r.home.pct - r.away.pct)), rs = corr(rows.map(r => (r.l + r.r) / 2), rows.map(r => r.pf));
+  const lvl = r => Math.abs(r) >= .6 ? '뚜렷하게' : Math.abs(r) >= .3 ? '어느 정도' : '거의 연결되지 않게';
+  cards.push(['가설 / 다음에 확인할 데이터', '구장 크기 → 득점 → 홈 승률',
+    `좌우 거리와 득점 파크팩터는 r = ${rs.toFixed(2)}로 ${lvl(rs)} 연결되고, 중앙 거리와 홈 이점은 r = ${rc.toFixed(2)}로 ${lvl(rc)} 연결됩니다. 구장 10곳뿐이라 타구 방향·홈런 기록으로 더 확인이 필요합니다.`]);
+  $('park-insights').innerHTML = cards.map(([t, h, s]) => `<div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-5">
+    <div class="text-[11px] font-bold text-emerald-700">${t}</div><div class="text-base font-extrabold text-gray-900 mt-1">${h}</div><p class="text-xs text-gray-600 mt-2 leading-relaxed">${s}</p></div>`).join('');
+}
+
+function renderVs() {
+  const T0 = state.team;
+  const g = DB.games.filter(x => String(x.시즌) === state.season && (x.홈팀 === T0 || x.원정팀 === T0));
+  const name = t => CDB[state.season][t].fullName, badge = t => CDB[state.season][t].badge;
+  const T = record(g, T0);
+  const rows = TEAM_KEYS.filter(t => t !== T0).map(t => {
+    const list = g.filter(x => x.홈팀 === t || x.원정팀 === t);
+    const r = record(list, T0), h = record(list.filter(x => x.홈팀 === T0), T0), a = record(list.filter(x => x.원정팀 === T0), T0);
+    return { opp: t, ...r, diff: r.rs - r.ra, h, a, hpct: h.pct ?? -1, apct: a.pct ?? -1 };
+  }).filter(r => r.g);
+  const pp = v => v === null ? '-' : ((v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p');
+  const rec = r => `${r.w}–${r.l}–${r.d}`;
+  function pattern(r) {
+    const h = r.h.pct, a = r.a.pct;
+    if (h === null || a === null) return (h ?? a) >= .5 ? '한쪽 장소에서만 맞대결 · 우세' : '한쪽 장소에서만 맞대결 · 열세';
+    if (h >= .5 && a >= .5) return Math.abs(h - a) < .1 ? '홈·원정 모두 우세' : (h > a ? '홈에서 우세 확대' : '원정에서 우세 확대');
+    if (h < .5 && a < .5) return '홈·원정 모두 열세';
+    return h >= .5 ? '원정에서 열세 전환' : '홈에서 열세 전환';
+  }
+  const byPct = [...rows].sort((a, b) => b.pct - a.pct || b.diff - a.diff), best = byPct[0], worst = byPct.at(-1);
+  const place = r => `홈 ${f3(r.h.pct)}, 원정 ${f3(r.a.pct)}`;
+  $('vs-best').innerText = name(best.opp); $('vs-best-pct').innerText = f3(best.pct);
+  $('vs-best-sub').innerText = `${best.g}경기 · ${best.w}승 ${best.l}패 ${best.d}무 · 전체 승률 대비 ${pp(best.pct - T.pct)}`;
+  const DESC = { '홈·원정 모두 우세': '장소와 관계없이 우세했습니다', '홈에서 우세 확대': '홈에서 더 강했습니다', '원정에서 우세 확대': '원정에서 더 강했습니다',
+    '원정에서 열세 전환': '홈에서는 앞섰지만 원정에서 밀렸습니다', '홈에서 열세 전환': '원정에서는 앞섰지만 홈에서 밀렸습니다', '홈·원정 모두 열세': '장소와 관계없이 열세였습니다' };
+  const desc = r => DESC[pattern(r)] || pattern(r);
+  $('vs-best-txt').innerText = `${place(best)}로 ${desc(best)}. 승패 차이 ${best.w - best.l >= 0 ? '+' : ''}${best.w - best.l}${rows.every(r => r.w - r.l <= best.w - best.l) ? `은 ${rows.length}개 상대 중 가장 큽니다` : '입니다'}.`;
+  $('vs-worst').innerText = name(worst.opp); $('vs-worst-pct').innerText = f3(worst.pct);
+  $('vs-worst-sub').innerText = `${worst.g}경기 · ${worst.w}승 ${worst.l}패 ${worst.d}무 · 전체 승률 대비 ${pp(worst.pct - T.pct)}`;
+  const worseSide = worst.h.pct !== null && worst.a.pct !== null ? (worst.h.pct < worst.a.pct ? `특히 홈 ${worst.h.g}경기에서 ${worst.h.w}승에 그쳐` : `특히 원정 ${worst.a.g}경기에서 ${worst.a.w}승에 그쳐`) : '';
+  $('vs-worst-txt').innerText = `${place(worst)}로 ${desc(worst)}.${worseSide ? ' ' + worseSide + ' 가장 어려운 매치업입니다.' : ''}`;
+  $('vs-legend').innerHTML = `<span class="inline-block w-0.5 h-3 bg-slate-800"></span> 시즌 전체 승률 ${f3(T.pct)} <span>·</span> 막대 0–1 <span>·</span> 머리글을 누르면 정렬`;
+
+  const k = state.vsSort;
+  rows.sort((a, b) => k === 'opp' ? a.opp.localeCompare(b.opp, 'ko') * state.vsDir : ((a[k] ?? -1) - (b[k] ?? -1)) * state.vsDir);
+  const mark = T.pct * 100;
+  $('vs-rows').innerHTML = rows.map(r => {
+    const good = r.pct >= T.pct, top = r.opp === best.opp;
+    return `<tr class="${top ? 'bg-emerald-50/70' : ''}">
+    <td class="py-3 pl-4"><a href="team.html?team=${encodeURIComponent(r.opp)}&season=${state.season}" class="flex items-center gap-2.5 hover:text-emerald-700"><span class="w-8 h-8 rounded bg-emerald-50 text-emerald-800 text-[10px] font-black flex items-center justify-center">${esc(badge(r.opp))}</span><span class="font-bold text-gray-800">${esc(name(r.opp))}</span></a></td>
+    <td class="py-3 text-right font-bold text-gray-800">${r.g}</td><td class="py-3 pl-6 text-sm font-black text-gray-900">${rec(r)}</td>
+    <td class="py-3"><div class="flex items-center gap-3"><div class="relative flex-1 h-1.5 bg-gray-100 rounded-full"><div class="h-full rounded-full" style="width:${(r.pct ?? 0) * 100}%;background:${good ? '#047857' : '#9ca3af'}"></div><div class="absolute -top-1 w-0.5 h-3.5 bg-slate-800" style="left:${mark}%"></div></div><span class="w-10 text-right text-base font-black ${good ? 'text-emerald-700' : 'text-gray-700'}">${f3(r.pct)}</span></div></td>
+    <td class="py-3 pl-6 text-gray-700">${r.h.g ? rec(r.h) : '-'} <span class="text-gray-400">${r.h.g ? f3(r.h.pct) : ''}</span></td>
+    <td class="py-3 text-gray-700">${r.a.g ? rec(r.a) : '-'} <span class="text-gray-400">${r.a.g ? f3(r.a.pct) : ''}</span></td>
+    <td class="py-3 font-semibold ${r.diff >= 0 ? 'text-emerald-700' : 'text-red-600'}">${r.diff >= 0 ? '+' : ''}${r.diff}</td>
+    <td class="py-3 pr-4 text-gray-500">${pattern(r)}</td></tr>`;
+  }).join('');
+  const H = record(g.filter(x => x.홈팀 === T0), T0), A = record(g.filter(x => x.원정팀 === T0), T0);
+  $('vs-foot').innerHTML = `<tr><td class="py-3 pl-4">시즌 전체 합계</td><td class="py-3 text-right">${T.g}</td><td class="py-3 pl-6 text-sm font-black">${rec(T)}</td>
+    <td class="py-3 text-emerald-800">${f3(T.pct)} <span class="text-gray-300 mx-1">/</span> ${T.w + T.l}경기 승패 표본</td><td class="py-3 pl-6">${rec(H)}</td><td class="py-3">${rec(A)}</td>
+    <td class="py-3 ${T.rs - T.ra >= 0 ? 'text-emerald-700' : 'text-red-600'}">${T.rs - T.ra >= 0 ? '+' : ''}${T.rs - T.ra}</td><td class="py-3 pr-4 text-gray-400 font-normal">${rows.length}개 상대 전적 합산</td></tr>`;
+  document.querySelectorAll('#vs-head th[data-k]').forEach(th => {
+    th.onclick = () => { if (state.vsSort === th.dataset.k) state.vsDir *= -1; else { state.vsSort = th.dataset.k; state.vsDir = th.dataset.k === 'opp' ? 1 : -1; } renderVs(); };
+    th.classList.toggle('text-emerald-700', th.dataset.k === state.vsSort);
+    th.classList.toggle('font-bold', th.dataset.k === state.vsSort);
+  });
+
+  // 관찰 카드 3개 (Figma: 강점 / 약점 / 패턴)
+  const top2 = byPct.slice(0, 2), t2 = { w: top2.reduce((s, r) => s + r.w, 0), l: top2.reduce((s, r) => s + r.l, 0), g: top2.reduce((s, r) => s + r.g, 0) };
+  const flip = rows.filter(r => r.h.pct !== null && r.a.pct !== null).sort((a, b) => Math.abs(b.h.pct - b.a.pct) - Math.abs(a.h.pct - a.a.pct))[0];
+  const homeHigher = rows.filter(r => r.h.pct !== null && r.a.pct !== null && r.h.pct > r.a.pct).length;
+  const cards = [
+    ['강점 / 안정적인 두 매치업', `${top2.map(r => badge(r.opp)).join('·')}전에서 ${t2.w}승을 확보`,
+      `두 팀 상대 ${t2.g}경기에서 ${t2.w}승 ${t2.l}패, 승률 ${f3(pct(t2.w, t2.l))}입니다. 시즌 ${T.w}승의 ${(t2.w / T.w * 100).toFixed(1)}%를 이 두 매치업에서 얻었습니다.`],
+    ['약점 / 장소에 따라 흔들리는 상대', flip ? `${badge(flip.opp)}전은 장소에 따라 반전` : '장소 차이가 큰 상대 없음',
+      flip ? `홈 ${rec(flip.h)}(${f3(flip.h.pct)}), 원정 ${rec(flip.a)}(${f3(flip.a.pct)})로 장소에 따라 ${Math.abs((flip.h.pct - flip.a.pct) * 100).toFixed(1)}%p 차이가 납니다.` : ''],
+    ['패턴 / 홈에서 더 높은 승률', `${rows.length}개 상대 중 ${homeHigher}개 상대에서 홈 승률이 높음`,
+      `전체로는 홈 ${f3(H.pct)}, 원정 ${f3(A.pct)}로 ${pp(H.pct - A.pct)} 차이입니다. ${homeHigher > rows.length / 2 ? '홈 이점이 상대 대부분에서 나타났습니다.' : '홈 이점이 상대에 따라 엇갈렸습니다.'}`]
+  ];
+  $('insights').innerHTML = cards.map(([t, h, s]) => `<div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-5">
+    <div class="text-[11px] font-bold text-emerald-700">${t}</div><div class="text-base font-extrabold text-gray-900 mt-1">${h}</div><p class="text-xs text-gray-600 mt-2 leading-relaxed">${s}</p></div>`).join('');
+}
+
+function render() {
+  $('team-select').value = state.team; $('season-select').value = state.season;
+  history.replaceState(null, '', `?team=${encodeURIComponent(state.team)}&season=${state.season}`);
+  renderHeader(); renderPlayers(); renderHome(); renderVs();
+}
+function setTeam(t) { state.team = t; state.pick = null; render(); }
+$('team-select').onchange = e => setTeam(e.target.value);
+$('season-select').onchange = e => { state.season = e.target.value; state.pick = null; render(); };
+$('tab-h').onclick = () => { state.tab = 'h'; state.pick = null; renderPlayers(); };
+$('tab-p').onclick = () => { state.tab = 'p'; state.pick = null; renderPlayers(); };
+render();
+</script>
+</body>
+</html>

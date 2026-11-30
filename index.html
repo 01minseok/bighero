@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BIGHERO - KBO 실전 기록 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8faf9; color: #1f2937; }
+    .field-container { background: linear-gradient(135deg, #1e3a2b 0%, #11261c 100%); position: relative; overflow: hidden; }
+    .diamond-infield { position: absolute; width: 280px; height: 280px; background-color: #b08d57; transform: rotate(45deg); bottom: 40px; left: calc(50% - 140px); border: 3px solid rgba(255, 255, 255, 0.35); }
+    .diamond-grass { position: absolute; width: 190px; height: 190px; background-color: #1e3a2b; transform: rotate(45deg); bottom: 85px; left: calc(50% - 95px); }
+    .foul-line-left { position: absolute; width: 2px; height: 380px; background-color: rgba(255, 255, 255, 0.2); bottom: 30px; left: 50%; transform-origin: bottom center; transform: rotate(-45deg); }
+    .foul-line-right { position: absolute; width: 2px; height: 380px; background-color: rgba(255, 255, 255, 0.2); bottom: 30px; left: 50%; transform-origin: bottom center; transform: rotate(45deg); }
+    .pos-card { transition: margin 0.15s ease-in-out, box-shadow 0.15s ease-in-out, background-color 0.15s; cursor: pointer; }
+    .pos-card:hover { margin-top: -2px; box-shadow: 0 6px 15px rgba(0,0,0,0.3); }
+  </style>
+  <script src="kbo_database.js"></script>
+  <script src="best_lineups.js"></script>
+  <script src="six_axis.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-6">
+        <a href="index.html" class="text-2xl font-black tracking-wider text-emerald-800">◇ BIGHERO</a>
+        <span class="text-xs text-gray-500 hidden md:inline">KBO 선수 데이터 분석 플랫폼</span>
+      </div>
+      
+      <nav class="flex items-center space-x-6 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="text-emerald-700 font-bold">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a><a href="team.html" class="hover:text-emerald-700">구단 분석</a>
+        <a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a>
+        
+        <div class="relative hidden lg:block">
+          <input type="text" id="player-search-input" placeholder="선수 검색" onkeyup="handlePlayerSearch(event)" class="border border-gray-300 rounded-lg text-xs px-3 py-1.5 pl-8 focus:outline-none focus:border-emerald-600 w-44">
+          <i class="fas fa-search absolute left-2.5 top-2.5 text-gray-400 text-xs"></i>
+        </div>
+      </nav>
+
+      <div class="flex items-center space-x-4 text-xs font-semibold">
+        <button onclick="toggleFavModal()" class="border border-gray-300 rounded px-3.5 py-1.5 flex items-center gap-1.5 hover:bg-gray-50 transition">
+          <i class="far fa-bookmark text-emerald-700"></i> 관심 선수 <span id="fav-count" class="bg-emerald-100 text-emerald-800 rounded-full px-2 py-0.5 text-[10px] font-bold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Breadcrumb -->
+  <div class="max-w-7xl w-full mx-auto px-6 py-3 text-xs text-gray-400 flex items-center gap-2">
+    <span>홈</span> <span>&gt;</span> <span>선수 분석</span> <span>&gt;</span> <span id="breadcrumb-name" class="text-gray-700 font-medium">-</span>
+    <span class="ml-auto flex items-center gap-2">
+      <span id="rot-info" class="text-gray-500"></span>
+      <button id="rot-btn" onclick="toggleRotation()" class="border border-gray-300 rounded px-2 py-0.5 text-[11px] font-semibold text-gray-600 hover:border-emerald-600 hover:text-emerald-700 bg-white"></button>
+    </span>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-6 pb-16 flex-1 w-full space-y-10">
+
+    <!-- 1. 상단 선수 스포트라이트 영역 -->
+    <section class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm relative overflow-hidden">
+      <div class="text-[11px] font-bold tracking-widest text-emerald-700 mb-2">THE PLAYER, BEYOND THE SCORE.</div>
+      
+      <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+        <div class="flex items-center gap-4 flex-wrap">
+          <h1 id="hero-name" class="text-3xl font-extrabold text-gray-950">-</h1>
+          <span id="hero-backnum" class="text-3xl font-black text-gray-400">#00</span>
+          <span id="hero-pos-type" class="text-xs font-medium text-gray-500 bg-gray-100 px-2.5 py-1 rounded">포지션</span>
+          <span id="hero-team-tag" class="text-xs text-emerald-700 font-bold">-</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="toggleBookmark()" id="bookmark-btn" class="border border-gray-300 hover:bg-gray-50 text-xs font-semibold px-3.5 py-2 rounded flex items-center gap-1.5 transition">
+            <span id="bookmark-text">관심 선수 저장</span> <i id="bookmark-icon" class="far fa-bookmark text-emerald-700"></i>
+          </button>
+          <a id="go-detail-btn" href="#" class="bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold px-4 py-2 rounded flex items-center gap-1.5 transition shadow-sm">
+            상세 프로필 보기 <i class="fas fa-arrow-right"></i>
+          </a>
+        </div>
+      </div>
+
+      <div id="hero-birth" class="text-xs text-gray-400 mt-1 mb-6">-생</div>
+
+      <!-- 상단 주요 5개 지표 카드 -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 pt-4 border-t border-gray-100">
+        <div>
+          <div id="hero-label-1" class="text-xs text-gray-400 font-medium">타율 AVG</div>
+          <div id="hero-stat-1" class="text-3xl font-black text-gray-800 mt-1">.000</div>
+          <div class="text-[11px] text-emerald-600 font-semibold mt-0.5">선수 데이터</div>
+        </div>
+        <div>
+          <div id="hero-label-2" class="text-xs text-gray-400 font-medium">홈런 HR</div>
+          <div id="hero-stat-2" class="text-3xl font-black text-gray-800 mt-1">0</div>
+        </div>
+        <div>
+          <div id="hero-label-3" class="text-xs text-gray-400 font-medium">타점 RBI</div>
+          <div id="hero-stat-3" class="text-3xl font-black text-gray-800 mt-1">0</div>
+        </div>
+        <div>
+          <div id="hero-label-4" class="text-xs text-gray-400 font-medium">OPS</div>
+          <div id="hero-stat-4" class="text-3xl font-black text-gray-800 mt-1">.000</div>
+        </div>
+        <div>
+          <div id="hero-label-5" class="text-xs text-gray-400 font-medium">안타 H</div>
+          <div id="hero-stat-5" class="text-3xl font-black text-gray-800 mt-1">0</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 팀 선택 & 배너 -->
+    <section>
+      <div class="flex justify-between items-end mb-4">
+        <div>
+          <div class="text-[11px] font-bold tracking-widest text-emerald-700 mb-1">FROM ONE PLAYER TO THE TEAM.</div>
+          <h2 id="team-headline" class="text-xl font-extrabold text-gray-900">-</h2>
+        </div>
+        <div class="flex gap-2">
+          <select id="team-select" onchange="onFilterChange()" class="border border-gray-300 text-xs text-gray-800 rounded px-3 py-1.5 bg-white font-semibold shadow-sm focus:outline-none">
+            <option value="KIA" selected>KIA 타이거즈</option>
+            <option value="삼성">삼성 라이온즈</option>
+            <option value="LG">LG 트윈스</option>
+            <option value="두산">두산 베어스</option>
+            <option value="KT">KT 위즈</option>
+            <option value="SSG">SSG 랜더스</option>
+            <option value="롯데">롯데 자이언츠</option>
+            <option value="한화">한화 이글스</option>
+            <option value="NC">NC 다이노스</option>
+            <option value="키움">키움 히어로즈</option>
+          </select>
+          <select id="season-select" onchange="onFilterChange()" class="border border-gray-300 text-xs text-gray-800 rounded px-3 py-1.5 bg-white font-semibold shadow-sm focus:outline-none">
+            <option value="2024">2024 시즌</option>
+            <option value="2025">2025 시즌</option>
+            <option value="2026" selected>2026 시즌</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 text-white rounded-xl p-6 flex flex-wrap justify-between items-center gap-6 shadow-md">
+        <div class="flex items-center gap-4">
+          <div id="team-badge" class="w-12 h-12 bg-red-700 rounded-lg flex items-center justify-center font-black text-lg border border-slate-700">KIA</div>
+          <div>
+            <div id="team-name-title" class="text-xl font-bold">KIA 타이거즈</div>
+            <div id="team-stadium" class="text-xs text-slate-400">광주기아챔피언스필드</div>
+          </div>
+        </div>
+        <div class="flex gap-8 text-center">
+          <div>
+            <div class="text-xs text-slate-400">팀 타자 수</div>
+            <div id="team-hitter-count" class="text-xl font-bold mt-1 text-emerald-400">0명</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">팀 투수 수</div>
+            <div id="team-pitcher-count" class="text-xl font-bold mt-1 text-emerald-400">0명</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400">구단 분석</div>
+            <a id="team-detail-link" href="team.html" class="text-xl font-bold mt-1 text-emerald-400 hover:underline block">상세 보기 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 그라운드 베스트 나인 & 우측 동적 패널 -->
+    <section>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-lg font-bold text-gray-900">팀 베스트 나인 <span id="lineup-subtitle" class="text-xs text-gray-400 font-normal">공격력 기준 9명 (투수 포함)</span></h2>
+        <div class="flex bg-gray-100 rounded-lg p-1 text-xs font-bold" role="group">
+          <button id="mode-offense" onclick="setLineupMode('offense')" class="px-3.5 py-1.5 rounded-md transition"><i class="fas fa-baseball-bat-ball mr-1"></i>공격 위주</button>
+          <button id="mode-defense" onclick="setLineupMode('defense')" class="px-3.5 py-1.5 rounded-md transition"><i class="fas fa-shield-halved mr-1"></i>수비 위주</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 mb-3">
+        <div id="bn-team-chips" class="flex flex-wrap gap-1.5"></div>
+        <select id="bn-season" onchange="document.getElementById('season-select').value=this.value; onFilterChange();" class="ml-auto border border-gray-300 text-xs rounded px-2.5 py-1.5 bg-white font-semibold">
+          <option value="2024">2024 시즌</option>
+          <option value="2025">2025 시즌</option>
+          <option value="2026">2026 시즌</option>
+        </select>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- 그라운드 UI -->
+        <div class="lg:col-span-2 field-container rounded-xl h-[520px] sm:h-[540px] text-white relative shadow-sm">
+          <svg class="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M50,92 L1,43 Q50,-6 99,43 Z" fill="#2c5a3f"/>
+            <path d="M50,92 L1,43 Q50,-6 99,43 Z" fill="url(#mow)" opacity="0.35"/>
+            <defs>
+              <pattern id="mow" width="10" height="100" patternUnits="userSpaceOnUse">
+                <rect width="5" height="100" fill="#3b7352"/>
+              </pattern>
+            </defs>
+            <path d="M1,43 Q50,-6 99,43" fill="none" stroke="#f5e9c8" stroke-opacity="0.55" stroke-width="0.6" vector-effect="non-scaling-stroke"/>
+            <path d="M50,96 L78,69 Q50,30 22,69 Z" fill="#b08d57"/>
+            <path d="M50,85 L66,69 L50,53 L34,69 Z" fill="#2c5a3f"/>
+            <line x1="50" y1="92" x2="1" y2="43" stroke="#fff" stroke-opacity="0.7" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+            <line x1="50" y1="92" x2="99" y2="43" stroke="#fff" stroke-opacity="0.7" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+            <ellipse cx="50" cy="69" rx="3.2" ry="4.2" fill="#c29d63"/>
+            <rect x="65.2" y="67.6" width="1.6" height="2.8" fill="#fff"/>
+            <rect x="49.2" y="51.6" width="1.6" height="2.8" fill="#fff"/>
+            <rect x="33.2" y="67.6" width="1.6" height="2.8" fill="#fff"/>
+            <path d="M49,90.5 L51,90.5 L51,92 L50,93 L49,92 Z" fill="#fff"/>
+          </svg>
+
+          <div class="absolute top-4 left-5 right-5 flex justify-between items-center text-[11px] text-emerald-100 z-10">
+            <span id="ground-team-label" class="bg-black/30 rounded px-2 py-0.5">BEST NINE</span>
+          </div>
+
+          <div class="absolute inset-0 z-10" id="ground-cards"></div>
+
+          <div class="absolute bottom-3 left-5 right-5 text-[10px] text-emerald-100 z-10">
+            <span id="lineup-criteria" class="bg-black/30 rounded px-2 py-0.5 inline-block">● 카드를 누르면 상단 스포트라이트와 우측 패널이 즉시 연동됩니다.</span>
+          </div>
+        </div>
+
+        <!-- 우측 선택된 선수 패널 -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5 flex flex-col justify-between shadow-sm">
+          <div>
+            <div class="flex justify-between items-center text-xs text-gray-400 border-b pb-3 border-gray-100">
+              <span class="font-semibold text-gray-500">선택한 선수</span>
+              <span id="panel-pos-label" class="text-xs font-bold text-gray-700">-</span>
+            </div>
+            
+            <div class="mt-4 flex items-baseline justify-between">
+              <div>
+                <span id="panel-backnum" class="text-3xl font-black text-emerald-800">#00</span>
+                <h3 id="panel-name" class="text-2xl font-black text-gray-900 mt-1">-</h3>
+                <div id="panel-team-sub" class="text-xs text-gray-400 mt-0.5">-</div>
+              </div>
+            </div>
+
+            <div id="panel-stats-grid" class="grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-gray-100 text-center">
+              <div>
+                <div id="panel-label-1" class="text-[10px] text-gray-400">타율</div>
+                <div id="panel-val-1" class="text-xl font-extrabold text-gray-900 mt-0.5">.000</div>
+              </div>
+              <div>
+                <div id="panel-label-2" class="text-[10px] text-gray-400">홈런</div>
+                <div id="panel-val-2" class="text-xl font-extrabold text-gray-900 mt-0.5">0</div>
+              </div>
+              <div>
+                <div id="panel-label-3" class="text-[10px] text-gray-400">OPS</div>
+                <div id="panel-val-3" class="text-xl font-extrabold text-gray-900 mt-0.5">.000</div>
+              </div>
+            </div>
+
+            <a id="panel-detail-link" href="#" class="inline-flex items-center text-xs text-emerald-700 font-bold mt-4 hover:underline">
+              상세 기록 보기 <i class="fas fa-arrow-right text-[10px] ml-1"></i>
+            </a>
+          </div>
+
+          <!-- 동료 비교 -->
+          <div class="mt-6 pt-4 border-t border-gray-100">
+            <div class="flex justify-between items-center mb-3">
+              <span class="text-xs font-bold text-gray-800">같은 팀 동료 비교</span>
+            </div>
+            
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between items-center py-1">
+                <span id="comp-player1" class="font-semibold text-gray-700">-</span>
+                <span class="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">VS</span>
+                <span id="comp-player2" class="font-semibold text-gray-700">-</span>
+              </div>
+              <div class="flex justify-between border-b border-gray-100 pb-1 text-gray-600">
+                <span id="comp-val1-stat1" class="font-bold text-emerald-700">.000</span>
+                <span id="comp-label-stat1" class="text-[10px] text-gray-400">타율</span>
+                <span id="comp-val2-stat1">.000</span>
+              </div>
+              <div class="flex justify-between border-b border-gray-100 pb-1 text-gray-600">
+                <span id="comp-val1-stat2" class="font-bold text-emerald-700">0</span>
+                <span id="comp-label-stat2" class="text-[10px] text-gray-400">홈런</span>
+                <span id="comp-val2-stat2">0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 4. 하단 명단 표 & 투수 요약 카드 -->
+    <section class="pt-4">
+      <div class="flex justify-between items-end mb-4 border-b pb-4 border-gray-200">
+        <div>
+          <h2 class="text-xl font-extrabold text-gray-900">구단 명단 기록 (선수 데이터)</h2>
+          <p class="text-xs text-gray-400">표의 행을 클릭해도 상단과 우측 패널이 연동됩니다.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- 야수 명단 표 -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="flex justify-between items-center mb-3">
+            <span id="table-title" class="text-xs font-bold text-gray-700">베스트 나인 야수</span>
+          </div>
+          <div class="overflow-x-auto max-h-[380px]">
+            <table class="w-full text-left text-xs">
+              <thead class="text-[11px] text-gray-400 border-b border-gray-100 sticky top-0 bg-white">
+                <tr>
+                  <th class="pb-2 font-medium">선택</th>
+                  <th class="pb-2 font-medium">선수 / 포지션</th>
+                  <th class="pb-2 font-medium text-right">타율 (AVG)</th>
+                  <th class="pb-2 font-medium text-right">홈런 (HR)</th>
+                  <th class="pb-2 font-medium text-right">타점 (RBI)</th>
+                  <th class="pb-2 font-medium text-right">OPS</th>
+                  <th class="pb-2 font-medium text-right">wRC+</th>
+                  <th class="pb-2 font-medium text-right">수비지수</th>
+                  <th class="pb-2 font-medium text-center">프로필</th>
+                </tr>
+              </thead>
+              <tbody id="table-tbody" class="divide-y divide-gray-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 투수 요약 카드 -->
+        <div class="space-y-6">
+          <div id="pitcher-summary-card" class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm cursor-pointer hover:border-emerald-500 transition" onclick="selectPitcher()">
+            <div class="flex justify-between items-center text-xs mb-3">
+              <span class="font-bold text-gray-900">선발 투수 (FIP 최저)</span>
+              <span class="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">클릭하여 선택</span>
+            </div>
+            
+            <div class="flex justify-between items-baseline">
+              <div id="pitcher-name" class="text-2xl font-black text-gray-900">-</div>
+              <span id="pitcher-sub" class="text-xs text-gray-400">-</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-gray-100 text-center">
+              <div>
+                <div class="text-[10px] text-gray-400">평균자책점 ERA</div>
+                <div id="pitcher-era" class="text-xl font-black text-gray-800 mt-1">0.00</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-gray-400">승리 W</div>
+                <div id="pitcher-w" class="text-xl font-black text-gray-800 mt-1">0</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-gray-400">탈삼진 SO</div>
+                <div id="pitcher-so" class="text-xl font-black text-gray-800 mt-1">0</div>
+              </div>
+            </div>
+
+            <div class="flex justify-between text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
+              <span id="pitcher-ip">이닝 정보 없음</span>
+              <span id="pitcher-whip" class="font-bold text-gray-800">WHIP -</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 관심 선수 모달창 -->
+  <div id="fav-modal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-center justify-center">
+    <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-xl">
+      <div class="flex justify-between items-center mb-4 border-b pb-3">
+        <h3 class="text-base font-extrabold text-gray-950"><i class="far fa-bookmark text-emerald-700"></i> 나의 관심 선수 목록</h3>
+        <button onclick="toggleFavModal()" class="text-gray-400 hover:text-gray-600 font-bold">✕</button>
+      </div>
+      <div id="fav-list-container" class="space-y-3 max-h-60 overflow-y-auto"></div>
+      <div class="mt-5 text-right">
+        <button onclick="toggleFavModal()" class="bg-emerald-800 text-white text-xs font-semibold px-4 py-2 rounded">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="bg-slate-900 text-slate-400 text-xs py-10 mt-auto">
+    <div class="max-w-7xl mx-auto px-6 flex justify-between items-center">
+      <div>
+        <span class="text-xl font-black text-white tracking-wider">BIGHERO</span>
+        <p class="text-[11px] text-slate-500 mt-1">KBO 전처리 데이터 기반 인터랙티브 웹 시스템</p>
+      </div>
+      <div>© 2026 BIGHERO. ALL RIGHTS RESERVED.</div>
+    </div>
+  </footer>
+
+  <script>
+    let currentSeason = "2026";
+    let currentTeamKey = "KIA";
+    let selectedPlayerObj = null;
+    let lineupMode = "offense";   
+    try { lineupMode = localStorage.getItem("kbo_lineup_mode") || "offense"; } catch (e) {}
+
+    const FIELD_ORDER = ["LF", "CF", "RF", "SS", "P", "2B", "3B", "C", "1B"];
+    const FIELD_XY = {
+      LF: [18, 30], CF: [50, 16], RF: [82, 30],
+      SS: [36, 47], "2B": [64, 47],
+      "3B": [24, 66], P: [50, 69], "1B": [76, 66],
+      C: [50, 84]
+    };
+    const LINEUP_LABEL = { offense: "공격 위주", defense: "수비 위주" };
+
+    function setLineupMode(mode) {
+      lineupMode = mode;
+      try { localStorage.setItem("kbo_lineup_mode", mode); } catch (e) {}
+      renderDashboard();
+    }
+
+    function getBestLineup(team) {
+      const data = (typeof BEST_LINEUPS !== "undefined") && BEST_LINEUPS[currentSeason] && BEST_LINEUPS[currentSeason][currentTeamKey];
+      if (!data) {
+        const h = team.hitters.slice(0, 8).map(x => ({ player: x, posCode: null, posKr: x.pos, info: {} }));
+        return { fielders: h, pitcher: { player: team.pitchers[0], info: {} }, fallback: true };
+      }
+      const fielders = (data[lineupMode] || []).map(e => {
+        const obj = team.hitters.find(h => String(h.선수ID) === String(e.id)) || team.hitters.find(h => h.name === e.name);
+        return obj ? { player: obj, posCode: e.pos, posKr: e.posKr, info: e } : null;
+      }).filter(Boolean);
+      const pObj = team.pitchers.find(p => String(p.선수ID) === String(data.pitcher.id)) || team.pitchers[0];
+      return { fielders, pitcher: { player: pObj, posCode: "P", posKr: "투수", info: data.pitcher }, data, fallback: false };
+    }
+
+    const ROTATE_MS = 5000;
+    let rotList = [], rotIdx = 0, rotTimer = null, rotOn = true;
+
+    function teamWrcList(team) {
+      const d = (typeof BEST_LINEUPS !== "undefined") && BEST_LINEUPS[currentSeason] && BEST_LINEUPS[currentSeason][currentTeamKey];
+      const ranks = (d && d.wrcRank) || [];
+      const list = ranks.map(r => {
+        const obj = team.hitters.find(h => String(h.선수ID) === String(r.id));
+        return obj ? { player: obj, wrc: r.wrcPlus, rank: 0 } : null;
+      }).filter(Boolean);
+      list.forEach((x, i) => x.rank = i + 1);
+      return list.length ? list : team.hitters.map((h, i) => ({ player: h, wrc: null, rank: i + 1 }));
+    }
+
+    function updateRotInfo() {
+      const cur = rotList.find(x => selectedPlayerObj && x.player.name === selectedPlayerObj.name);
+      document.getElementById("rot-info").innerText = cur
+        ? `팀 wRC+ ${cur.rank}위${cur.wrc != null ? ` (${cur.wrc})` : ""} / ${rotList.length}명${rotOn ? " · 5초마다 다음 선수" : ""}`
+        : (rotOn ? "5초마다 다음 선수" : "");
+      document.getElementById("rot-btn").innerHTML = rotOn ? "⏸ 자동 넘김 멈춤" : "▶ 자동 넘김 켜기";
+    }
+
+    function startRotation() {
+      clearInterval(rotTimer);
+      if (!rotOn || rotList.length < 2) { updateRotInfo(); return; }
+      rotTimer = setInterval(() => {
+        rotIdx = (rotIdx + 1) % rotList.length;
+        selectedPlayerObj = rotList[rotIdx].player;
+        renderDashboard();
+      }, ROTATE_MS);
+      updateRotInfo();
+    }
+
+    function toggleRotation() {
+      rotOn = !rotOn;
+      if (rotOn) {
+        const i = rotList.findIndex(x => selectedPlayerObj && x.player.name === selectedPlayerObj.name);
+        rotIdx = i >= 0 ? i : -1;
+      }
+      startRotation();
+    }
+
+    function userPick(p) {
+      rotOn = false;
+      clearInterval(rotTimer);
+      selectedPlayerObj = p;
+      renderDashboard();
+    }
+
+    function fmt3(v) { return v == null ? "-" : Number(v).toFixed(3).replace(/^0/, ""); }
+    function fmt1(v) { return v == null ? "-" : Number(v).toFixed(1); }
+
+    function getBookmarks() {
+      return JSON.parse(localStorage.getItem('kbo_bookmarks') || '[]');
+    }
+
+    function updateFavCount() {
+      document.getElementById('fav-count').innerText = getBookmarks().length;
+    }
+
+    function toggleBookmark() {
+      if (!selectedPlayerObj) return;
+      const seasonData = kboCompleteDatabase[currentSeason] || kboCompleteDatabase["2024"];
+      const team = seasonData[currentTeamKey] || seasonData["KIA"];
+      
+      let favs = getBookmarks();
+      const idx = favs.findIndex(f => f.name === selectedPlayerObj.name && f.season === currentSeason);
+      
+      if (idx > -1) {
+        favs.splice(idx, 1);
+        alert(`${selectedPlayerObj.name} 선수가 관심 선수에서 해제되었습니다.`);
+      } else {
+        favs.push({ 
+          name: selectedPlayerObj.name, 
+          team: team.fullName, 
+          pos: selectedPlayerObj.pos, 
+          avg: selectedPlayerObj.avg || selectedPlayerObj.era, 
+          season: currentSeason 
+        });
+        alert(`${selectedPlayerObj.name} 선수가 관심 선수로 저장되었습니다!`);
+      }
+      localStorage.setItem('kbo_bookmarks', JSON.stringify(favs));
+      checkBookmarkStatus();
+      updateFavCount();
+    }
+
+    function checkBookmarkStatus() {
+      if (!selectedPlayerObj) return;
+      const favs = getBookmarks();
+      const isFav = favs.some(f => f.name === selectedPlayerObj.name && f.season === currentSeason);
+      const btnText = document.getElementById('bookmark-text');
+      const btnIcon = document.getElementById('bookmark-icon');
+      if (isFav) {
+        if (btnText) btnText.innerText = "관심 선수 해제";
+        if (btnIcon) btnIcon.className = "fas fa-bookmark text-emerald-700";
+      } else {
+        if (btnText) btnText.innerText = "관심 선수 저장";
+        if (btnIcon) btnIcon.className = "far fa-bookmark text-emerald-700";
+      }
+    }
+
+    function toggleFavModal() {
+      const modal = document.getElementById('fav-modal');
+      modal.classList.toggle('hidden');
+      if (!modal.classList.contains('hidden')) {
+        const container = document.getElementById('fav-list-container');
+        const favs = getBookmarks();
+        if (favs.length === 0) {
+          container.innerHTML = `<p class="text-xs text-gray-400 text-center py-4">저장된 관심 선수가 없습니다.</p>`;
+          return;
+        }
+        container.innerHTML = "";
+        favs.forEach(f => {
+          const item = document.createElement('div');
+          item.className = "flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-100 text-xs";
+          item.innerHTML = `
+            <div>
+              <span class="font-bold text-gray-900">${f.name}</span> <span class="text-gray-400">(${f.season} · ${f.team})</span>
+              <div class="text-emerald-700 font-semibold mt-0.5">기록 ${f.avg}</div>
+            </div>
+            <a href="details.html?name=${encodeURIComponent(f.name)}&season=${f.season}" class="bg-emerald-800 text-white px-2.5 py-1 rounded text-[11px]">프로필</a>
+          `;
+          container.appendChild(item);
+        });
+      }
+    }
+
+    function handlePlayerSearch(event) {
+      if (event.key === 'Enter') {
+        const query = document.getElementById('player-search-input').value.trim();
+        if (!query) return;
+
+        currentSeason = document.getElementById("season-select").value;
+        const seasonData = kboCompleteDatabase[currentSeason] || kboCompleteDatabase["2024"];
+
+        let found = null;
+        let foundKey = null;
+
+        Object.keys(seasonData).forEach(teamKey => {
+          const team = seasonData[teamKey];
+          const h = team.hitters.find(item => item.name.includes(query));
+          if (h) {
+            found = h;
+            foundKey = teamKey;
+          }
+          const p = team.pitchers.find(item => item.name.includes(query));
+          if (p && !found) {
+            found = p;
+            foundKey = teamKey;
+          }
+        });
+
+        if (found && foundKey) {
+          currentTeamKey = foundKey;
+          document.getElementById('team-select').value = currentTeamKey;
+          rotList = teamWrcList(kboCompleteDatabase[currentSeason][currentTeamKey]);
+          userPick(found);
+          alert(`'${found.name}' 선수를 찾았습니다!`);
+        } else {
+          alert(`'${query}' 선수를 찾을 수 없습니다. 이름을 다시 확인해주세요.`);
+        }
+      }
+    }
+
+    function selectPitcher() {
+      const seasonData = kboCompleteDatabase[currentSeason] || kboCompleteDatabase["2024"];
+      const team = seasonData[currentTeamKey] || seasonData["KIA"];
+      const best = getBestLineup(team);
+      if (best.pitcher.player) {
+        userPick(best.pitcher.player);
+      }
+    }
+
+    function updateHeroAndPanel() {
+      if (!selectedPlayerObj) return;
+
+      const seasonData = kboCompleteDatabase[currentSeason] || kboCompleteDatabase["2024"];
+      const team = seasonData[currentTeamKey] || seasonData["KIA"];
+      const isPitcher = (selectedPlayerObj.era !== undefined);
+
+      document.getElementById("breadcrumb-name").innerText = selectedPlayerObj.name;
+      const detailUrl = `details.html?name=${encodeURIComponent(selectedPlayerObj.name)}&season=${currentSeason}&id=${selectedPlayerObj.선수ID}&type=${selectedPlayerObj.era !== undefined ? 'pitcher' : 'hitter'}`;
+      document.getElementById("hero-name").innerHTML = `<a href="${detailUrl}" class="hover:text-emerald-700 hover:underline" title="상세 페이지로 이동">${selectedPlayerObj.name}</a>`;
+      document.getElementById("hero-backnum").innerText = selectedPlayerObj.num;
+      document.getElementById("hero-pos-type").innerText = `${selectedPlayerObj.pos} · ${isPitcher ? '투수' : '타자'}`;
+      document.getElementById("hero-team-tag").innerText = team.fullName;
+      document.getElementById("hero-birth").innerText = `${selectedPlayerObj.birth || '정보 없음'} · ${selectedPlayerObj.ht || '-'}`;
+      document.getElementById("go-detail-btn").href = detailUrl;
+
+      if (!isPitcher) {
+        document.getElementById("hero-label-1").innerText = "타율 AVG";
+        document.getElementById("hero-stat-1").innerText = selectedPlayerObj.avg;
+        document.getElementById("hero-label-2").innerText = "홈런 HR";
+        document.getElementById("hero-stat-2").innerText = selectedPlayerObj.hr;
+        document.getElementById("hero-label-3").innerText = "타점 RBI";
+        document.getElementById("hero-stat-3").innerText = selectedPlayerObj.rbi;
+        document.getElementById("hero-label-4").innerText = "OPS";
+        document.getElementById("hero-stat-4").innerText = selectedPlayerObj.ops;
+        document.getElementById("hero-label-5").innerText = "안타 H";
+        document.getElementById("hero-stat-5").innerText = selectedPlayerObj.h;
+      } else {
+        document.getElementById("hero-label-1").innerText = "평균자책점 ERA";
+        document.getElementById("hero-stat-1").innerText = selectedPlayerObj.era;
+        document.getElementById("hero-label-2").innerText = "승리 W";
+        document.getElementById("hero-stat-2").innerText = selectedPlayerObj.w;
+        document.getElementById("hero-label-3").innerText = "탈삼진 SO";
+        document.getElementById("hero-stat-3").innerText = selectedPlayerObj.so;
+        document.getElementById("hero-label-4").innerText = "이닝 IP";
+        document.getElementById("hero-stat-4").innerText = selectedPlayerObj.ip;
+        document.getElementById("hero-label-5").innerText = "WHIP";
+        document.getElementById("hero-stat-5").innerText = selectedPlayerObj.whip;
+      }
+
+      document.getElementById("panel-name").innerText = selectedPlayerObj.name;
+      document.getElementById("panel-backnum").innerText = selectedPlayerObj.num;
+      document.getElementById("panel-pos-label").innerText = `${selectedPlayerObj.pos} · ${isPitcher ? '투수' : '야수'}`;
+      document.getElementById("panel-team-sub").innerText = `${team.fullName} · ${selectedPlayerObj.birth || ''}`;
+      document.getElementById("panel-detail-link").href = detailUrl;
+
+      const grid = document.getElementById("panel-stats-grid");
+      if (!isPitcher) {
+        grid.innerHTML = `
+          <div>
+            <div class="text-[10px] text-gray-400">타율</div>
+            <div class="text-xl font-extrabold text-gray-900 mt-0.5">${selectedPlayerObj.avg}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-gray-400">홈런</div>
+            <div class="text-xl font-extrabold text-gray-900 mt-0.5">${selectedPlayerObj.hr}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-gray-400">OPS</div>
+            <div class="text-xl font-extrabold text-gray-900 mt-0.5">${selectedPlayerObj.ops}</div>
+          </div>
+        `;
+      } else {
+        grid.innerHTML = `
+          <div>
+            <div class="text-[10px] text-gray-400">평균자책점</div>
+            <div class="text-xl font-extrabold text-emerald-700 mt-0.5">${selectedPlayerObj.era}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-gray-400">승리 W</div>
+            <div class="text-xl font-extrabold text-gray-900 mt-0.5">${selectedPlayerObj.w}</div>
+          </div>
+          <div>
+            <div class="text-[10px] text-gray-400">탈삼진 SO</div>
+            <div class="text-xl font-extrabold text-gray-900 mt-0.5">${selectedPlayerObj.so}</div>
+          </div>
+        `;
+      }
+
+      const compList = isPitcher ? team.pitchers : team.hitters;
+      const comp = compList.find(p => p.name !== selectedPlayerObj.name) || compList[0];
+      document.getElementById("comp-player1").innerText = `${selectedPlayerObj.name} (${selectedPlayerObj.pos})`;
+      document.getElementById("comp-player2").innerText = `${comp.name} (${comp.pos})`;
+      
+      if (!isPitcher) {
+        document.getElementById("comp-label-stat1").innerText = "타율";
+        document.getElementById("comp-val1-stat1").innerText = selectedPlayerObj.avg;
+        document.getElementById("comp-val2-stat1").innerText = comp.avg;
+        document.getElementById("comp-label-stat2").innerText = "홈런";
+        document.getElementById("comp-val1-stat2").innerText = selectedPlayerObj.hr;
+        document.getElementById("comp-val2-stat2").innerText = comp.hr;
+      } else {
+        document.getElementById("comp-label-stat1").innerText = "ERA";
+        document.getElementById("comp-val1-stat1").innerText = selectedPlayerObj.era;
+        document.getElementById("comp-val2-stat1").innerText = comp.era;
+        document.getElementById("comp-label-stat2").innerText = "탈삼진";
+        document.getElementById("comp-val1-stat2").innerText = selectedPlayerObj.so;
+        document.getElementById("comp-val2-stat2").innerText = comp.so;
+      }
+
+      checkBookmarkStatus();
+    }
+
+    function renderDashboard() {
+      currentSeason = document.getElementById("season-select").value;
+      currentTeamKey = document.getElementById("team-select").value;
+
+      const seasonData = kboCompleteDatabase[currentSeason] || kboCompleteDatabase["2024"];
+      const team = seasonData[currentTeamKey] || seasonData["KIA"];
+
+      if (!selectedPlayerObj || (!team.hitters.some(h => h.name === selectedPlayerObj.name) && !team.pitchers.some(p => p.name === selectedPlayerObj.name))) {
+        rotList = teamWrcList(team);
+        rotIdx = 0;
+        selectedPlayerObj = rotList.length ? rotList[0].player : team.hitters[0];
+        startRotation();
+      }
+
+      document.getElementById("team-headline").innerText = `${selectedPlayerObj.name}이(가) 뛰는 팀, ${team.fullName}`;
+      document.getElementById("team-name-title").innerText = team.fullName;
+      document.getElementById("team-badge").innerText = team.badge;
+      document.getElementById("team-badge").className = `w-12 h-12 ${team.color} text-white rounded-lg flex items-center justify-center font-black text-lg border border-slate-700`;
+      document.getElementById("team-stadium").innerText = team.stadium || "홈구장";
+      document.getElementById("team-detail-link").href = `team.html?team=${encodeURIComponent(currentTeamKey)}&season=${currentSeason}`;
+      const best = getBestLineup(team);
+      const modeName = LINEUP_LABEL[lineupMode];
+      document.getElementById("ground-team-label").innerText = `${currentSeason} ${team.badge} · ${modeName} 베스트 나인`;
+      document.getElementById("team-hitter-count").innerText = `${team.hitters.length}명`;
+      document.getElementById("team-pitcher-count").innerText = `${team.pitchers.length}명`;
+
+      const chipBox = document.getElementById("bn-team-chips");
+      chipBox.innerHTML = "";
+      Object.keys(seasonData).forEach(k => {
+        const b = document.createElement("button");
+        b.innerText = seasonData[k].badge;
+        b.className = (k === currentTeamKey)
+          ? "px-3 py-1 rounded-full text-xs font-bold bg-emerald-800 text-white shadow-sm"
+          : "px-3 py-1 rounded-full text-xs font-semibold bg-white border border-gray-300 text-gray-600 hover:border-emerald-600 hover:text-emerald-700";
+        b.onclick = () => { document.getElementById("team-select").value = k; onFilterChange(); };
+        chipBox.appendChild(b);
+      });
+      document.getElementById("bn-season").value = currentSeason;
+
+      ["offense", "defense"].forEach(m => {
+        document.getElementById(`mode-${m}`).className = (m === lineupMode)
+          ? "px-3.5 py-1.5 rounded-md transition bg-emerald-800 text-white shadow-sm"
+          : "px-3.5 py-1.5 rounded-md transition text-gray-500 hover:text-gray-800";
+      });
+      const avgTxt = best.fallback ? "" : (lineupMode === "offense"
+        ? ` · 야수 평균 wRC+ ${best.data.offenseWrcAvg}`
+        : ` · 야수 평균 수비지수 ${fmt1(best.data.defenseIdxAvg)}`);
+      document.getElementById("lineup-subtitle").innerText = `${lineupMode === "offense" ? "공격력" : "수비력"} 기준 9명 (투수 포함)${avgTxt}`;
+      document.getElementById("lineup-criteria").innerText = best.fallback
+        ? "● 이 시즌·팀은 베스트 나인 산출 데이터가 없어 기본 명단을 표시합니다."
+        : (lineupMode === "offense"
+          ? "● 공격 위주: 해당 포지션 100이닝↑ 수비 + 100타석↑ 선수 중 wRC+(구장 보정 득점생산력, 100=리그 평균) 합이 최대가 되게 배치 · 투수는 선발 10경기↑ 중 FIP 최저"
+          : "● 수비 위주: 해당 포지션 300이닝↑ 선수 중 보정 수비지수 합이 최대가 되게 배치 (50=리그 평균) · 투수는 선발 10경기↑ 중 FIP 최저");
+
+      const topPitcher = best.pitcher.player;
+      document.getElementById("pitcher-name").innerText = topPitcher.name;
+      document.getElementById("pitcher-sub").innerText = `${topPitcher.num} · ${topPitcher.pos}${best.pitcher.info.fip != null ? ` · FIP ${Number(best.pitcher.info.fip).toFixed(2)}` : ""}`;
+      document.getElementById("pitcher-era").innerText = topPitcher.era;
+      document.getElementById("pitcher-w").innerText = topPitcher.w;
+      document.getElementById("pitcher-so").innerText = topPitcher.so;
+      document.getElementById("pitcher-ip").innerText = `${topPitcher.ip}이닝`;
+      document.getElementById("pitcher-whip").innerText = `WHIP ${topPitcher.whip}`;
+
+      const grid = document.getElementById("ground-cards");
+      grid.innerHTML = "";
+      let slots;
+      if (best.fallback) {
+        const f = best.fielders;
+        slots = [...f.slice(0, 4), best.pitcher, ...f.slice(4, 8)];
+      } else {
+        const byPos = {};
+        best.fielders.forEach(e => { byPos[e.posCode] = e; });
+        byPos.P = best.pitcher;
+        slots = FIELD_ORDER.map(code => byPos[code] || null);
+      }
+
+      slots.forEach((slot, i) => {
+        if (!slot || !slot.player) {
+          const empty = document.createElement("div");
+          const [ex, ey] = FIELD_XY[FIELD_ORDER[i]];
+          empty.className = "absolute -translate-x-1/2 -translate-y-1/2 bg-black/30 text-white/70 px-2 py-1 rounded-md border border-white/20 text-[10px]";
+          empty.style.left = ex + "%"; empty.style.top = ey + "%";
+          empty.innerText = `${FIELD_ORDER[i]} · 선수 없음`;
+          grid.appendChild(empty);
+          return;
+        }
+        const player = slot.player;
+        const info = slot.info || {};
+        const isP = slot.posCode === "P" || (best.fallback && slot === best.pitcher);
+        const isSel = (selectedPlayerObj && selectedPlayerObj.name === player.name);
+
+        let metric;
+        if (isP) metric = `FIP ${info.fip != null ? Number(info.fip).toFixed(2) : "-"}`;
+        else if (best.fallback) metric = `타율 ${player.avg}`;
+        else if (lineupMode === "offense") metric = `wRC+ ${info.wrcPlus ?? "-"}`;
+        else metric = `수비지수 ${fmt1(info.defAdj)}`;
+
+        const posCode = isP ? "P" : (slot.posCode || FIELD_ORDER[i]);
+        const [cx, cy] = FIELD_XY[posCode] || FIELD_XY[FIELD_ORDER[i]];
+        const card = document.createElement("div");
+        card.className = "absolute -translate-x-1/2 -translate-y-1/2 pos-card rounded-md px-2 py-1 w-[84px] sm:w-[104px] text-center leading-tight "
+          + (isSel ? "bg-emerald-100 ring-2 ring-emerald-400 text-gray-900 shadow-lg z-20"
+                   : "bg-white/90 text-gray-800 shadow-md hover:bg-white");
+        card.style.left = cx + "%";
+        card.style.top = cy + "%";
+        card.title = `${slot.posKr || "투수"} ${player.name} · ${metric}${info.ip ? ` · ${Math.round(info.ip)}이닝` : ""}`;
+        card.onclick = () => { userPick(player); };
+        card.innerHTML = `
+          <div class="flex items-center justify-center gap-1 text-[9px] font-bold ${isSel ? 'text-emerald-700' : 'text-gray-400'}">
+            <span class="inline-block min-w-[18px] rounded-sm bg-emerald-800 text-white px-1 leading-[13px]">${posCode}</span>
+            <span>${player.num}</span>
+          </div>
+          <div class="font-bold text-[12px] sm:text-[13px] mt-0.5 truncate">${player.name}</div>
+          <div class="text-[9px] sm:text-[10px] ${isSel ? 'text-emerald-800 font-semibold' : 'text-gray-500'} truncate">${metric}</div>
+        `;
+        grid.appendChild(card);
+      });
+
+      document.getElementById("table-title").innerText = `베스트 나인 야수 · ${modeName}`;
+      const posRank = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
+      const rows = best.fallback ? best.fielders
+        : [...best.fielders].sort((a, b) => posRank.indexOf(a.posCode) - posRank.indexOf(b.posCode));
+      const tbody = document.getElementById("table-tbody");
+      tbody.innerHTML = "";
+      rows.forEach((e) => {
+        const h = e.player;
+        const info = e.info || {};
+        const isSel = (selectedPlayerObj && selectedPlayerObj.name === h.name);
+        const tr = document.createElement("tr");
+        tr.className = isSel ? "bg-emerald-50/80 font-bold" : "hover:bg-gray-50 cursor-pointer";
+        tr.onclick = () => { userPick(h); };
+        const hiOps = lineupMode === "offense" ? "text-emerald-700 font-extrabold" : "";
+        const hiDef = lineupMode === "defense" ? "text-emerald-700 font-extrabold" : "";
+        tr.innerHTML = `
+          <td class="py-3 px-1"><input type="checkbox" ${isSel ? 'checked' : ''} class="accent-emerald-700"></td>
+          <td class="py-3 font-semibold"><a href="details.html?name=${encodeURIComponent(h.name)}&season=${currentSeason}&id=${h.선수ID}&type=hitter" class="hover:text-emerald-700 hover:underline" onclick="event.stopPropagation()">${h.name}</a> <span class="text-[10px] text-gray-400 ml-1">${e.posKr || h.pos}</span></td>
+          <td class="py-3 text-right">${h.avg}</td>
+          <td class="py-3 text-right">${h.hr}</td>
+          <td class="py-3 text-right">${h.rbi}</td>
+          <td class="py-3 text-right">${h.ops}</td>
+          <td class="py-3 text-right ${hiOps}">${info.wrcPlus ?? '-'}</td>
+          <td class="py-3 text-right ${hiDef}">${info.defAdj != null ? fmt1(info.defAdj) : '-'}</td>
+          <td class="py-3 text-center"><a href="details.html?name=${encodeURIComponent(h.name)}&season=${currentSeason}&id=${h.선수ID}&type=hitter" class="text-xs text-emerald-700 underline font-bold" onclick="event.stopPropagation()">보기</a></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      updateHeroAndPanel();
+      updateFavCount();
+      updateRotInfo();
+    }
+
+    function onFilterChange() {
+      selectedPlayerObj = null;
+      rotOn = true;
+      renderDashboard();
+    }
+
+    window.onload = () => {
+      if (typeof kboCompleteDatabase === "undefined") {
+        const msg = document.createElement("div");
+        msg.style.cssText = "margin:24px auto;max-width:720px;padding:18px 22px;border:2px solid #dc2626;border-radius:12px;background:#fef2f2;color:#991b1b;font-size:15px;line-height:1.6";
+        msg.innerHTML = "<b>데이터 파일(kbo_database.js)을 찾지 못했습니다.</b><br>압축을 해제한 후 index.html 과 kbo_database.js 등이 같은 폴더에 있는지 확인해주세요.";
+        document.body.prepend(msg);
+        return;
+      }
+      renderDashboard();
+    };
+  </script>
+</body>
+</html>

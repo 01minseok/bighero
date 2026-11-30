@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BIGHERO - KBO 투수 기록실</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8faf9; color: #1f2937; }
+  </style>
+  <script src="kbo_database.js"></script>
+  <script src="kbo_futures_database.js"></script>
+  <script src="league-data.js"></script>
+  <script src="table_sort.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a>
+      <nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="hover:text-emerald-700">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="text-emerald-700 font-bold">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a><a href="team.html" class="hover:text-emerald-700">구단 분석</a>
+        <a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 flex-1 w-full space-y-6">
+    <div class="flex justify-between items-center border-b pb-4">
+      <div>
+        <h1 class="text-2xl font-extrabold">KBO 투수 선수 기록실</h1>
+        
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 mr-3 inline-flex items-center gap-1"><input type="checkbox" id="min-filter" checked onchange="renderPitchers()" class="accent-emerald-700"> 20이닝 이상만</label>
+        <select id="league-filter" aria-label="리그" class="border border-gray-300 text-xs rounded px-3 py-1.5 font-semibold bg-white mr-2">
+          <option value="first">1군</option>
+          <option value="futures">2군</option>
+        </select>
+        <select id="team-filter" onchange="renderPitchers()" class="border border-gray-300 text-xs rounded px-3 py-1.5 font-semibold bg-white mr-2">
+          <option value="ALL">전체 구단</option>
+          <option value="KIA">KIA 타이거즈</option>
+          <option value="삼성">삼성 라이온즈</option>
+          <option value="LG">LG 트윈스</option>
+          <option value="두산">두산 베어스</option>
+          <option value="KT">KT 위즈</option>
+          <option value="SSG">SSG 랜더스</option>
+          <option value="롯데">롯데 자이언츠</option>
+          <option value="한화">한화 이글스</option>
+          <option value="NC">NC 다이노스</option>
+          <option value="키움">키움 히어로즈</option>
+        </select>
+        <select id="season-filter" onchange="renderPitchers()" class="border border-gray-300 text-xs rounded px-3 py-1.5 font-semibold bg-white">
+          <option value="2024">2024 시즌</option>
+          <option value="2025">2025 시즌</option>
+          <option value="2026" selected>2026 시즌</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead id="pitchers-thead" class="text-gray-400 border-b border-gray-100">
+          <tr>
+            <th class="pb-3">순위</th>
+            <th class="pb-3" data-sort="name">선수명</th>
+            <th class="pb-3" data-sort="teamName">구단</th>
+            <th class="pb-3" data-sort="pos">보직</th>
+            <th class="pb-3 text-right" data-sort="era">평균자책 (ERA)</th>
+            <th class="pb-3 text-right" data-sort="w">승리 (W)</th>
+            <th class="pb-3 text-right" data-sort="l">패배 (L)</th>
+            <th class="pb-3 text-right" data-sort="so">탈삼진 (SO)</th>
+            <th class="pb-3 text-right" data-sort="IP_decimal">이닝</th>
+            <th class="pb-3 text-right" data-sort="whip">WHIP</th>
+            <th class="pb-3 text-center">상세보기</th>
+          </tr>
+        </thead>
+        <tbody id="pitchers-tbody" class="divide-y divide-gray-100"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    function renderPitchers() {
+      const season = document.getElementById('season-filter').value;
+      const seasonData = leagueDatabase[season] || leagueDatabase["2024"];
+      
+      let allPitchers = [];
+      const teamFilter = document.getElementById('team-filter').value;
+      Object.keys(seasonData).filter(k => teamFilter === 'ALL' || k === teamFilter).forEach(teamKey => {
+        const team = seasonData[teamKey];
+        team.pitchers.forEach(p => {
+          allPitchers.push({ ...p, teamName: team.fullName });
+        });
+      });
+
+      if (document.getElementById('min-filter').checked) allPitchers = allPitchers.filter(p => Number(p.IP_decimal || 0) >= 20);
+      allPitchers = TableSort.apply(allPitchers);
+      TableSort.mark();
+
+      const tbody = document.getElementById('pitchers-tbody');
+      tbody.innerHTML = "";
+
+      allPitchers.forEach((p, index) => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-gray-50";
+        tr.innerHTML = `
+          <td class="py-3 font-bold text-emerald-700">${index + 1}</td>
+          <td class="py-3 font-bold"><a href="details.html?name=${encodeURIComponent(p.name)}&season=${season}&id=${p.선수ID}&type=pitcher&league=${selectedLeague}&team=${encodeURIComponent(p.팀명)}" class="hover:text-emerald-700 hover:underline">${p.name}</a></td>
+          <td class="py-3 text-gray-500">${p.teamName}</td>
+          <td class="py-3 text-gray-500">${p.pos} (${p.num})</td>
+          <td class="py-3 text-right ${TableSort.key === 'era' || !TableSort.key ? 'font-bold text-emerald-700' : ''}">${p.era}</td>
+          <td class="py-3 text-right">${p.w}</td>
+          <td class="py-3 text-right">${p.l}</td>
+          <td class="py-3 text-right">${p.so}</td>
+          <td class="py-3 text-right">${p.ip}</td>
+          <td class="py-3 text-right">${p.whip}</td>
+          <td class="py-3 text-center"><a href="details.html?name=${encodeURIComponent(p.name)}&season=${season}&id=${p.선수ID}&type=pitcher&league=${selectedLeague}&team=${encodeURIComponent(p.팀명)}" class="text-xs text-emerald-700 underline font-bold">프로필</a></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    window.onload = () => { initLeagueFilters(); TableSort.init("#pitchers-thead", renderPitchers); renderPitchers(); };
+  </script>
+</body>
+</html>

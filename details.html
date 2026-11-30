@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BIGHERO - 선수 상세 프로필 비교</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8faf9; color: #1f2937; }
+  </style>
+  <script src="kbo_database.js"></script>
+  <script src="kbo_futures_database.js"></script>
+  <script src="league-data.js"></script>
+  <script src="six_axis.js"></script>
+  <script src="prediction_2027.js"></script>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="index.html" class="text-2xl font-black text-emerald-800">◇ BIGHERO</a>
+      <nav class="flex items-center space-x-8 text-sm font-semibold text-gray-600">
+        <a href="index.html" class="hover:text-emerald-700">홈</a>
+        <a href="hitters.html" class="hover:text-emerald-700">타자 기록실</a>
+        <a href="pitchers.html" class="hover:text-emerald-700">투수 기록실</a>
+        <a href="prospect.html" class="hover:text-emerald-700">유망주기록실</a><a href="team.html" class="hover:text-emerald-700">구단 분석</a>
+        <a href="team_battle.html" class="hover:text-emerald-700">팀 대결</a>
+      </nav>
+      <button onclick="history.back()" class="text-xs border border-gray-300 rounded px-3 py-1.5 hover:bg-gray-50">← 이전으로</button>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-6 py-10 flex-1 w-full space-y-6">
+    <div class="bg-white rounded-xl border border-gray-200 p-8 shadow-sm">
+      <div class="flex justify-between items-start flex-wrap gap-4">
+        <div>
+          <span id="player-season-tag" class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded mr-2">시즌</span>
+          <span id="player-team" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded">구단명</span>
+          <h1 id="player-name" class="text-3xl font-black mt-2">선수명</h1>
+          <p id="player-sub" class="text-xs text-gray-400 mt-1">생년월일 및 신체조건</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- 비교할 선수 선택 셀렉트박스 -->
+          <div class="flex items-center gap-1.5 bg-gray-50 border border-gray-300 rounded px-2.5 py-1.5">
+            <span class="text-xs font-semibold text-gray-500"><i class="fas fa-exchange-alt mr-1"></i>비교 대상:</span>
+            <select id="compare-select" onchange="onCompareChange(this.value)" class="bg-transparent text-xs font-bold text-gray-800 focus:outline-none">
+              <option value="">비교 선수 선택 없음</option>
+            </select>
+          </div>
+          <button onclick="toggleThisBookmark()" id="detail-fav-btn" class="border border-emerald-700 text-emerald-800 text-xs font-semibold px-4 py-2 rounded flex items-center gap-1.5 hover:bg-emerald-50 transition">
+            <i id="detail-fav-icon" class="far fa-bookmark"></i> <span id="detail-fav-text">관심 선수 저장</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 주요 스탯 카드 (타자/투수 동적 대응) -->
+      <div id="stats-container" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-6 border-t border-gray-100 text-center">
+        <!-- 동적 삽입 -->
+      </div>
+
+      <!-- 선수 6각형 지표 분석 -->
+      <!-- 2027 예측 (1군, 예측 대상 선수만 표시) -->
+      <section id="pred-section" class="mt-8 pt-6 border-t border-gray-100" hidden>
+        <div class="text-[11px] font-bold tracking-widest text-emerald-700">2027 PROJECTION</div>
+        <h2 class="text-xl font-extrabold text-gray-900 mt-1">2027 시즌 예측</h2>
+        <p class="text-xs text-gray-400 mt-1">2026 시즌 기록으로 예측한 다음 시즌 값입니다. 범위는 과거 예측이 실제로 빗나간 정도로 만든 예상 범위입니다.</p>
+        <div id="pred-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
+      </section>
+
+      <section class="mt-8 pt-6 border-t border-gray-100">
+        <div class="mb-4 flex justify-between items-end flex-wrap gap-2">
+          <div>
+            <div class="text-[11px] font-bold tracking-widest text-emerald-700">PLAYER SIX-AXIS PROFILE</div>
+            <h2 class="text-xl font-extrabold text-gray-900 mt-1">6각형 지표 비교 분석</h2>
+            <p class="text-xs text-gray-400 mt-1">해당 시즌 선수 기록을 같은 시즌 선수들과 비교한 정규화 점수입니다.</p>
+          </div>
+          <!-- 두 선수를 한눈에 구분할 수 있는 컬러 범례 -->
+          <div id="legend-box" class="hidden flex items-center gap-4 text-xs font-semibold bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> <span id="legend-p1">-</span> (메인)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500 inline-block"></span> <span id="legend-p2">-</span> (비교)</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
+          <div id="detail-radar-chart" class="rounded-xl bg-slate-50 border border-gray-100 p-3 min-h-[300px] flex items-center justify-center"></div>
+          <div>
+            <div id="detail-radar-metrics" class="grid grid-cols-2 md:grid-cols-3 gap-2"></div>
+            <p class="text-[10px] text-gray-400 mt-4">점수: 시즌 내 백분위(0~100) · 수비: 동일 포지션 내 비교 · 결측값은 점수에 반영하지 않습니다.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const nameParam = urlParams.get('name') || "";
+    const seasonParam = urlParams.get('season') || "2024";
+
+    document.getElementById("player-season-tag").innerText = (selectedLeague === "futures" ? "2군 · " : "") + seasonParam + " 시즌";
+
+    let foundPlayer = null;
+    let comparePlayer = null;
+    let isPitcher = false;
+    let foundTeamName = "";
+    let allPlayersList = [];
+
+    const seasonData = leagueDatabase[seasonParam] || leagueDatabase["2024"];
+    // 선수ID(id)·유형(type)이 있으면 그것으로 정확히 찾음 (동명이인 대비), 없으면 이름으로 찾음
+    const idParam = urlParams.get('id');
+    const teamParam = urlParams.get('team');
+    const typeParam = urlParams.get('type');
+
+    // 전체 선수 목록 수집 (비교군 선택용)
+    Object.keys(seasonData).forEach(teamKey => {
+      const team = seasonData[teamKey];
+      team.hitters.forEach(h => allPlayersList.push({ ...h, playerType: 'hitter', teamName: team.fullName }));
+      team.pitchers.forEach(p => allPlayersList.push({ ...p, playerType: 'pitcher', teamName: team.fullName }));
+    });
+
+    if (idParam) {
+      Object.keys(seasonData).filter(teamKey => !teamParam || teamKey === teamParam).forEach(teamKey => {
+        const team = seasonData[teamKey];
+        if (typeParam !== 'pitcher') {
+          const h = team.hitters.find(x => String(x.선수ID) === idParam);
+          if (h && !foundPlayer) { foundPlayer = h; foundTeamName = team.fullName; isPitcher = false; }
+        }
+        if (typeParam !== 'hitter') {
+          const p = team.pitchers.find(x => String(x.선수ID) === idParam);
+          if (p && (!foundPlayer || typeParam === 'pitcher')) { foundPlayer = p; foundTeamName = team.fullName; isPitcher = true; }
+        }
+      });
+    }
+    if (!foundPlayer) Object.keys(seasonData).filter(teamKey => !teamParam || teamKey === teamParam).forEach(teamKey => {
+      const team = seasonData[teamKey];
+      const hitter = team.hitters.find(h => h.name === nameParam);
+      if (hitter) { foundPlayer = hitter; foundTeamName = team.fullName; isPitcher = false; }
+      const pitcher = team.pitchers.find(p => p.name === nameParam);
+      if (pitcher) { foundPlayer = pitcher; foundTeamName = team.fullName; isPitcher = true; }
+    });
+
+    const playerMissing = !foundPlayer;
+    if (!foundPlayer) {
+      foundPlayer = { name: nameParam, pos: "선수", num: "#00", avg: ".000", hr: 0, rbi: 0, ops: ".000", birth: "정보 없음", ht: "-" };
+      foundTeamName = "KBO 구단";
+    }
+
+    // 비교 선수 셀렉트박스 옵션 채우기 (동일 유형 타자/투수끼리만 비교)
+    const compareSelect = document.getElementById("compare-select");
+    if (playerMissing) compareSelect.closest('div').hidden = true;   // 선수를 못 찾으면 비교 숨김
+    // 같은 유형끼리만 비교 (타자는 타자, 투수는 선발은 선발·불펜은 불펜 - 6각형 축이 달라서)
+    const myRole = isPitcher && SixAxis.pitcherRole ? SixAxis.pitcherRole(foundPlayer) : null;
+    allPlayersList.forEach(p => {
+      const sameType = p.playerType === (isPitcher ? 'pitcher' : 'hitter');
+      const sameRole = !isPitcher || !SixAxis.pitcherRole || SixAxis.pitcherRole(p) === myRole;
+      if (!playerMissing && sameType && sameRole && String(p.선수ID) !== String(foundPlayer.선수ID)) {
+        const opt = document.createElement("option");
+        opt.value = p.선수ID;
+        opt.innerText = `${p.name} (${p.teamName}, ${p.pos})`;
+        compareSelect.appendChild(opt);
+      }
+    });
+
+    document.getElementById("player-name").innerText = foundPlayer.name + ` (${foundPlayer.pos}, ${foundPlayer.num})`;
+    document.getElementById("player-team").innerText = foundTeamName;
+    document.getElementById("player-sub").innerText = `${foundPlayer.birth || ''} · ${foundPlayer.ht || '-'}`;
+
+    const statsContainer = document.getElementById("stats-container");
+    if (!isPitcher) {
+      statsContainer.innerHTML = `
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">타율 (AVG)</div>
+          <div class="text-2xl font-black text-emerald-700 mt-1">${foundPlayer.avg}</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">홈런 (HR)</div>
+          <div class="text-2xl font-black text-gray-800 mt-1">${foundPlayer.hr}</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">타점 (RBI)</div>
+          <div class="text-2xl font-black text-gray-800 mt-1">${foundPlayer.rbi}</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">OPS</div>
+          <div class="text-2xl font-black text-gray-800 mt-1">${foundPlayer.ops}</div>
+        </div>
+      `;
+    } else {
+      statsContainer.innerHTML = `
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">평균자책점 (ERA)</div>
+          <div class="text-2xl font-black text-emerald-700 mt-1">${foundPlayer.era}</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">승-패 (W-L)</div>
+          <div class="text-2xl font-black text-gray-800 mt-1">${foundPlayer.w}승 ${foundPlayer.l}패</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">탈삼진 (SO)</div>
+          <div class="text-2xl font-black text-gray-800 mt-1">${foundPlayer.so}</div>
+        </div>
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <div class="text-xs text-gray-400 font-bold">이닝 / WHIP</div>
+          <div class="text-lg font-black text-gray-800 mt-1">${foundPlayer.ip}</div>
+          <div class="text-[11px] text-gray-500">WHIP ${foundPlayer.whip}</div>
+        </div>
+      `;
+    }
+
+    syncLeagueLinks();
+    if (selectedLeague === 'futures') {
+      // 2군은 6각형 지표가 없으므로 차트·비교·관심 저장을 숨김
+      document.getElementById('detail-radar-chart').closest('section').hidden = true;
+      document.getElementById('detail-fav-btn').hidden = true;
+      document.getElementById('compare-select').closest('div').hidden = true;
+    } else {
+      renderChart();
+    }
+
+    function renderPrediction() {
+      if (typeof PREDICTION_2027 === "undefined" || selectedLeague === 'futures' || !foundPlayer.선수ID) return;
+      const id = String(foundPlayer.선수ID), P = PREDICTION_2027, cards = [];
+      const fmt = (v, nd) => v === null || v === undefined ? '-' : Number(v).toFixed(nd);
+      const card = (label, r, nd, mae, lowerBetter) => {
+        const diff = r.y2026 === null ? null : r.y2027 - r.y2026;
+        const good = diff === null ? null : (lowerBetter ? diff < 0 : diff > 0);
+        const arrow = diff === null ? '' : `<span class="${good ? 'text-emerald-700' : 'text-red-600'} font-bold">${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff), nd)}</span>`;
+        return `<div class="rounded-lg bg-gray-50 border border-gray-100 p-4">
+          <div class="text-[11px] font-bold text-gray-500">${label}</div>
+          <div class="flex items-end gap-3 mt-2">
+            <div><div class="text-[10px] text-gray-400">2026 실제</div><div class="text-lg font-bold text-gray-500">${fmt(r.y2026, nd)}</div></div>
+            <div class="text-gray-300 pb-1">→</div>
+            <div><div class="text-[10px] text-emerald-700 font-bold">2027 예측</div><div class="text-2xl font-black text-emerald-700">${fmt(r.y2027, nd)}</div></div>
+            <div class="text-xs pb-1.5">${arrow}</div>
+          </div>
+          <div class="text-[11px] text-gray-400 mt-2">${r.lo !== undefined ? `예상 범위 ${fmt(r.lo, nd)} ~ ${fmt(r.hi, nd)}` : `예상 범위 ${fmt(r.y2027 - mae, nd)} ~ ${fmt(r.y2027 + mae, nd)} (평균 오차 ±${mae})`}${lowerBetter ? ' · 낮을수록 좋음' : ''}</div>
+        </div>`;
+      };
+      if (!isPitcher && P.hitters[id]) cards.push(card('타격 wRC+', P.hitters[id], 1, P.mae.wrc, false));
+      if (!isPitcher && P.defense[id]) cards.push(card('수비지수', P.defense[id], 1, P.mae.def, false));
+      if (isPitcher && P.pitchers[id]) cards.push(card('WHIP', P.pitchers[id], 2, P.mae.whip, true));
+      if (!cards.length) return;
+      document.getElementById('pred-cards').innerHTML = cards.join('');
+      document.getElementById('pred-section').hidden = false;
+    }
+    renderPrediction();
+
+    function renderChart() {
+      const typeStr = isPitcher ? "pitcher" : "hitter";
+      // 비교 선수를 마지막 인자로 넘기면 한 차트 안에 겹쳐 그림
+      if (typeof SixAxis !== "undefined" && typeof SixAxis.render === "function") {
+        SixAxis.render("detail-radar-chart", "detail-radar-metrics", foundPlayer, seasonParam, typeStr, comparePlayer);
+      }
+      const legendBox = document.getElementById("legend-box");
+      if (comparePlayer) {
+        legendBox.classList.remove("hidden");
+        document.getElementById("legend-p1").innerText = foundPlayer.name;
+        document.getElementById("legend-p2").innerText = comparePlayer.name;
+      } else {
+        legendBox.classList.add("hidden");
+      }
+    }
+
+    function onCompareChange(val) {
+      comparePlayer = val ? (allPlayersList.find(p => p.playerType === (isPitcher ? 'pitcher' : 'hitter') && String(p.선수ID) === val) || null) : null;
+      renderChart();
+    }
+
+    function getBookmarks() {
+      return JSON.parse(localStorage.getItem('kbo_bookmarks') || '[]');
+    }
+
+    function toggleThisBookmark() {
+      let favs = getBookmarks();
+      const idx = favs.findIndex(f => f.name === foundPlayer.name && f.season === seasonParam);
+      if (idx > -1) {
+        favs.splice(idx, 1);
+        alert(`${foundPlayer.name} 선수가 관심 선수에서 해제되었습니다.`);
+      } else {
+        favs.push({ name: foundPlayer.name, team: foundTeamName, avg: foundPlayer.avg || foundPlayer.era, season: seasonParam });
+        alert(`${foundPlayer.name} 선수가 관심 선수로 저장되었습니다!`);
+      }
+      localStorage.setItem('kbo_bookmarks', JSON.stringify(favs));
+      checkThisFavStatus();
+    }
+
+    function checkThisFavStatus() {
+      const favs = getBookmarks();
+      const isFav = favs.some(f => f.name === foundPlayer.name && f.season === seasonParam);
+      const text = document.getElementById('detail-fav-text');
+      const icon = document.getElementById('detail-fav-icon');
+      if (isFav) {
+        text.innerText = "관심 선수 해제됨";
+        icon.className = "fas fa-bookmark";
+      } else {
+        text.innerText = "관심 선수 저장";
+        icon.className = "far fa-bookmark";
+      }
+    }
+
+    window.onload = checkThisFavStatus;
+  </script>
+</body>
+</html>
