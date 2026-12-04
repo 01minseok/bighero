@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: bighero-sqlite
+    runtime: python
+    plan: free
+    branch: deploy/sqlite
+    buildCommand: python bighero_server.py --import-data
+    startCommand: python bighero_server.py
+    healthCheckPath: /
+    envVars:
+      - key: BIGHERO_SOURCE
+        value: '.'
+      - key: BIGHERO_HOST
+        value: '0.0.0.0'
